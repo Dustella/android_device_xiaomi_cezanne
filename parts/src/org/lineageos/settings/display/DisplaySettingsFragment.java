@@ -18,11 +18,14 @@ package org.lineageos.settings.display;
 
 import android.content.Context;
 import android.os.Bundle;
+import android.os.RemoteException;
 import android.view.MenuItem;
 import androidx.preference.Preference;
 import androidx.preference.Preference.OnPreferenceChangeListener;
 import androidx.preference.PreferenceFragment;
-import androidx.preference.SwitchPreference;
+import androidx.preference.SwitchPreferenceCompat;
+
+import vendor.xiaomi.hardware.displayfeature.V1_0.IDisplayFeature;
 
 import org.lineageos.settings.R;
 import org.lineageos.settings.utils.FileUtils;
@@ -30,7 +33,8 @@ import org.lineageos.settings.utils.FileUtils;
 public class DisplaySettingsFragment extends PreferenceFragment implements
         OnPreferenceChangeListener {
 
-    private SwitchPreference mHBMPreference;
+    private SwitchPreferenceCompat mHBMPreference;
+    private IDisplayFeature mDisplayFeature;
     private static final String HBM_ENABLE_KEY = "hbm_mode";
     private static final String HBM_NODE = "/sys/class/drm/card0-DSI-1/disp_param";
 
@@ -38,7 +42,7 @@ public class DisplaySettingsFragment extends PreferenceFragment implements
     public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
         addPreferencesFromResource(R.xml.display_settings);
         getActivity().getActionBar().setDisplayHomeAsUpEnabled(true);
-        mHBMPreference = (SwitchPreference) findPreference(HBM_ENABLE_KEY);
+        mHBMPreference = (SwitchPreferenceCompat) findPreference(HBM_ENABLE_KEY);
         if (FileUtils.fileExists(HBM_NODE)) {
             mHBMPreference.setEnabled(true);
             mHBMPreference.setOnPreferenceChangeListener(this);
@@ -50,8 +54,9 @@ public class DisplaySettingsFragment extends PreferenceFragment implements
 
     @Override
     public boolean onPreferenceChange(Preference preference, Object newValue) {
+        final boolean cur_value = (Boolean) newValue;
         if (HBM_ENABLE_KEY.equals(preference.getKey())) {
-            FileUtils.writeLine(HBM_NODE, (Boolean) newValue ? "0x10000" : "0xF0000");
+            FileUtils.writeLine(HBM_NODE, cur_value ? "0x20000" : "0xE0000");
         }
         return true;
     }

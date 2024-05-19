@@ -20,12 +20,15 @@ LOCAL_PRIVILEGED_MODULE := true
 
 LOCAL_USE_AAPT2 := true
 
+LOCAL_OPTIONAL_USES_LIBRARIES := androidx.window.extensions androidx.window.sidecar
+
 LOCAL_STATIC_ANDROID_LIBRARIES := \
     androidx.core_core \
     androidx.preference_preference
 
 LOCAL_STATIC_JAVA_LIBRARIES := \
-    vendor.xiaomi.hardware.motor-V1.0-java
+    vendor.xiaomi.hardware.motor-V1.0-java \
+    vendor.xiaomi.hardware.displayfeature-V1.0-java
 
 LOCAL_RESOURCE_DIR := \
     $(LOCAL_PATH)/res \

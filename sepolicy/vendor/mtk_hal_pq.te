@@ -1,0 +1,3 @@
+# Allow PQ HAL to read panel nodes
+allow mtk_hal_pq vendor_sysfs_panel:file { read open getattr };
+allow mtk_hal_pq vendor_sysfs_graphics:file { read open };

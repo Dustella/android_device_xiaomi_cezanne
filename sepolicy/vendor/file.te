@@ -1,0 +1,36 @@
+# Camera
+type camera_persist_file, file_type;
+
+# Fingerprint
+type vendor_fingerprint_data_file, data_file_type, file_type;
+
+# Latency
+type latency_device, dev_type;
+
+# Panel
+type vendor_sysfs_panel, fs_type, sysfs_type;
+
+# Performance
+type sysfs_mtk_cpufreq, fs_type, sysfs_type;
+type sysfs_mtk_gpufreq, fs_type, sysfs_type;
+
+# Power supply
+type vendor_sysfs_battery_supply, fs_type, sysfs_type;
+type vendor_sysfs_usb_supply, fs_type, sysfs_type;
+type vendor_sysfs_usbpd_device, fs_type, sysfs_type;
+
+# Graphics
+type vendor_sysfs_graphics, sysfs_type, fs_type;
+
+# Haptic nodes
+type sysfs_haptics, fs_type, sysfs_type;
+
+# PPS
+type pps_socket, file_type;
+
+# Touchpanel
+type sysfs_touchpanel, sysfs_type, fs_type;
+
+# Performance
+type proc_vm_dirty, fs_type, proc_type;
+type proc_sched_stune, fs_type, proc_type;

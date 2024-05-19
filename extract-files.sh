@@ -65,42 +65,49 @@ fi
 
 function blob_fixup() {
     case "${1}" in
-        lib64/libsink.so)
-            "${PATCHELF}" --add-needed "libshim_vtservice.so" "${2}"
-            ;;
+        lib/libsink.so)
+            ;&
         lib/libmtk_vt_service.so)
             "${PATCHELF}" --add-needed "libshim_vtservice.so" "${2}"
-            ;;
-        vendor/bin/hw/power_native_test_v_1_1)
-            "${PATCHELF}" --replace-needed "android.hardware.power-V1-ndk_platform.so" "android.hardware.power-V1-ndk.so" "${2}"
-            ;;
-        vendor/bin/hw/vendor.mediatek.hardware.mtkpower@1.0-service)
-            "${PATCHELF}" --replace-needed "android.hardware.power-V1-ndk_platform.so" "android.hardware.power-V1-ndk.so" "${2}"
-            ;;
-        vendor/lib64/android.hardware.power-service-mediatek.so)
-            "${PATCHELF}" --replace-needed "android.hardware.power-V1-ndk_platform.so" "android.hardware.power-V1-ndk.so" "${2}"
             ;;
         vendor/lib64/libmtkcam_stdutils.so)
             "${PATCHELF}" --replace-needed "libutils.so" "libutils-v30.so" "${2}"
             ;;
-        vendor/lib/hw/audio.primary.mt6885.so)
-            ;&
-        vendor/lib64/hw/audio.primary.mt6885.so)
+        vendor/lib*/hw/audio.primary.mt6885.so)
             "${PATCHELF}" --replace-needed "libmedia_helper.so" "libmedia_helper-v30.so" "${2}"
             "${PATCHELF}" --replace-needed "libalsautils.so" "libalsautils-v30.so" "${2}"
             ;;
-        vendor/lib/hw/audio.usb.mt6885.so)
-            ;&
-        vendor/lib64/hw/audio.usb.mt6885.so)
+        vendor/lib*/hw/audio.usb.mt6885.so)
             "${PATCHELF}" --replace-needed "libalsautils.so" "libalsautils-v30.so" "${2}"
             ;;
-        vendor/lib/hw/vendor.mediatek.hardware.pq@2.6-impl.so)
-            ;&
-        vendor/lib64/hw/vendor.mediatek.hardware.pq@2.6-impl.so)
+        vendor/lib*/libudf.so)
+            "${PATCHELF}" --replace-needed "libunwindstack.so" "libunwindstack-v30.so" "${2}"
+            ;;
+        vendor/lib*/hw/vendor.mediatek.hardware.pq@2.6-impl.so)
             "${PATCHELF}" --replace-needed "libutils.so" "libutils-v32.so" "${2}"
             ;;
-        vendor/bin/hw/android.hardware.thermal@2.0-service.mtk)
+        vendor/lib64/libmtkcam_featurepolicy.so)
+            sed -i "s|\xE8\x87\x40\xB9|\x28\x02\x80\x52|g" "${2}"
+            ;;
+        vendor/lib64/hw/android.hardware.thermal@2.0-impl.so)
             "${PATCHELF}" --replace-needed "libutils.so" "libutils-v32.so" "${2}"
+            ;;
+        vendor/lib*/libwvhidl.so)
+            "${PATCHELF}" --replace-needed "libprotobuf-cpp-lite-3.9.1.so" "libprotobuf-cpp-full-3.9.1.so" "${2}"
+            ;;
+        vendor/lib*/mediadrm/libwvdrmengine.so)
+            "${PATCHELF}" --replace-needed "libprotobuf-cpp-lite-3.9.1.so" "libprotobuf-cpp-full-3.9.1.so" "${2}"
+            ;;
+        vendor/bin/mnld|\
+        vendor/lib*/libaalservice.so|\
+        vendor/lib*/libcam.utils.sensorprovider.so)
+            grep -q "libshim_sensors.so" "$2" || "$PATCHELF" --add-needed "libshim_sensors.so" "$2"
+            ;;
+        lib*/libem_support_jni.so)
+            "${PATCHELF}" --add-needed "libjni_shim.so" "${2}"
+            ;;
+        vendor/lib64/libwifi-hal-mtk.so)
+            "${PATCHELF}" --set-soname "libwifi-hal-mtk.so" "${2}"
             ;;
     esac
 }

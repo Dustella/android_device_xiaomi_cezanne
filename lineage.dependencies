@@ -1,0 +1,26 @@
+[
+    {
+        "target_path":  "hardware/mediatek",
+        "repository":   "xiaomi-mt6885-devs/android_hardware_mediatek",
+        "remote":       "github",
+        "revision":     "fourteen"
+    },
+    {
+        "target_path":  "device/mediatek/sepolicy_vndr",
+        "repository":   "xiaomi-mt6885-devs/android_device_mediatek_sepolicy_vndr",
+        "remote":       "github",
+        "revision":     "arrow-14.0"
+    },
+    {
+        "target_path":  "kernel/xiaomi/mt6885",
+        "repository":   "xiaomi-mt6885-devs/android_kernel_xiaomi_mt6885",
+        "remote":       "github",
+        "branch":       "cgroup-v2"
+    },
+    {
+        "target_path":  "vendor/xiaomi/cezanne",
+        "repository":   "xiaomi-mt6885-devs/android_vendor_xiaomi_cezanne",
+        "remote":       "github",
+        "branch":       "14.0"
+    }
+]

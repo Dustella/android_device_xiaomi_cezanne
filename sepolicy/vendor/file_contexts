@@ -1,0 +1,87 @@
+# Camera
+/vendor/lib(64)?/libalCFR\.so                                                       u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libalhLDC\.so                                                      u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libapu-frontend\.so                                                u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libapu_mdw_batch.so                                                u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libapu_mdw\.so                                                     u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libapu-platform\.so                                                u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libapusys\.so                                                      u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libarcsoft_beautyshot\.so                                          u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libarcsoft_distortion_correction\.so                               u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libarcsoft_dualcam_refocus\.so                                     u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libarcsoft_hdr_detection\.so                                       u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libarcsoft_high_dynamic_range\.so                                  u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libarcsoft_low_light_hdr\.so                                       u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libarcsoft_portrait_lighting\.so                                   u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libarcsoft_portrait_lighting_c\.so                                 u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libarcsoft_sn_mtk_apu\.so                                          u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libarcsoft_super_night_raw\.so                                     u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libbeauty_face_interface\.so                                       u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libc\+\+_shared\.so                                                u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libcmdl_ndk\.mtk\.so                                               u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libmiai_portraitsupernight\.so                                     u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libmialgo_utils\.so                                                u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libmialgoengine\.so                                                u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libmibokeh_mt6873\.so                                              u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libmtkisp_metadata\.so                                             u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libneuron_adapter\.so                                              u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libneuron_platform\.so                                             u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libneuron_runtime\.so                                              u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libnir_neon_driver_ndk\.mtk\.so                                    u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libSuperSensor\.so                                                 u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libSuperSensorCPU\.so                                              u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libSuperSensorProcessor\.so                                        u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libvpu\.so                                                         u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/vendor\.mediatek\.hardware\.camera\.isphal@1\.[0-9]\.so            u:object_r:same_process_hal_file:s0
+
+# Camera
+/mnt/vendor/persist/camera(/.*)?                                u:object_r:camera_persist_file:s0
+/data/vendor/shading_otp(/.*)?                                  u:object_r:vendor_data_file:s0
+
+# Charger
+/vendor/bin/batterysecret                                       u:object_r:batterysecret_exec:s0
+
+# Devices
+/dev/akm09970                                                   u:object_r:hall_device:s0
+/dev/ti-drv8846                                                 u:object_r:motor_device:s0
+/dev/xiaomi-touch                                               u:object_r:touchfeature_device:s0
+/dev/p73                                                        u:object_r:nfc_device:s0
+
+# Fingerprint
+/mnt/vendor/persist/goodix(/.*)?                                u:object_r:vendor_fingerprint_data_file:s0
+/data/vendor/goodix(/.*)?                                       u:object_r:vendor_fingerprint_data_file:s0
+
+# FOD
+/sys/touchpanel/fod_status                                      u:object_r:sysfs_touchpanel:s0
+
+# Graphics
+/sys/devices/platform/[0-9]+.dispsys_config/drm/card[0-3]+/card[0-3]+-DSI-1/fod_ui_ready        u:object_r:vendor_sysfs_graphics:s0
+/sys/devices/platform/[0-9]+.dispsys_config/drm/card[0-3]+/card[0-3]+-DSI-1/brightness_clone    u:object_r:vendor_sysfs_graphics:s0
+/sys/devices/platform/[0-9]+.dispsys_config/drm/card[0-3]+/card[0-3]+-DSI-1/panel_info          u:object_r:vendor_sysfs_graphics:s0
+/sys/devices/platform/[0-9]+.dispsys_config/drm/card[0-3]+/card[0-3]+-DSI-1/doze_brightness     u:object_r:vendor_sysfs_graphics:s0
+/sys/devices/platform/[0-9]+.dispsys_config/drm/card[0-3]+/card[0-3]+-DSI-1/disp_param          u:object_r:vendor_sysfs_graphics:s0
+/sys/class/drm/card0-DSI-1/disp_param                                                           u:object_r:vendor_sysfs_graphics:s0
+
+# Latency
+/dev/cpu_dma_latency                                            u:object_r:latency_device:s0
+
+# Thermals
+/(vendor|system/vendor)/bin/mi_thermald                                         u:object_r:mi_thermald_exec:s0
+
+# HALs
+/(vendor|system/vendor)/bin/hw/android\.hardware\.biometrics\.fingerprint@2\.3-service\.cezanne    u:object_r:hal_fingerprint_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.light-service\.xiaomi                           u:object_r:hal_light_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.power-service\.cezanne-libperfmgr                u:object_r:hal_power_default_exec:s0
+/(vendor|system/vendor)/bin/hw/vendor\.xiaomi\.hardware\.citsensorservice@1\.1-service             u:object_r:hal_citsensorservice_default_exec:s0
+/(vendor|system/vendor)/bin/hw/vendor\.xiaomi\.hardware\.motor@1\.0-service                        u:object_r:hal_motor_default_exec:s0
+/(vendor|system/vendor)/bin/hw/vendor\.xiaomi\.hardware\.touchfeature@1\.0-service                 u:object_r:hal_touchfeature_default_exec:s0
+/(vendor|system/vendor)/bin/hw/vendor\.qti\.hardware\.vibrator\.service\.cezanne                   u:object_r:hal_vibrator_default_exec:s0
+/(vendor|system/vendor)/bin/mlipayd@1.1                                                            u:object_r:hal_mlipay_default_exec:s0
+
+# LEDs
+/sys/devices/platform/11cb1000.i2c9/i2c-9/9-0064/leds(/.*)?                        u:object_r:sysfs_leds:s0
+/sys/devices/platform/11d03000.i2c7/i2c-7/7-0064/leds(/.*)?                        u:object_r:sysfs_leds:s0
+
+# Widevine
+/(vendor|system/vendor)/bin/hw/android\.hardware\.drm-service\.widevine            u:object_r:hal_drm_widevine_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.drm-service-lazy\.widevine       u:object_r:hal_drm_widevine_exec:s0
