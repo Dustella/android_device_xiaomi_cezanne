@@ -14,6 +14,9 @@ $(call inherit-product, vendor/lineage/config/common_full_phone.mk)
 # Inherit from cezanne device
 $(call inherit-product, device/xiaomi/cezanne/device.mk)
 
+# # Inherit from lindroid
+# $(call inherit-product, vendor/lindroid/lindroid.mk)
+
 PRODUCT_DEVICE := cezanne
 PRODUCT_NAME := lineage_cezanne
 PRODUCT_BRAND := Redmi

@@ -30,3 +30,4 @@ allow hal_fingerprint_default sysfs_boot_mode:file r_file_perms;
 binder_call(hal_fingerprint_default, mtk_hal_power)
 allow hal_fingerprint_default gz_device:chr_file ioctl;
 allow hal_fingerprint_default apusys_device:chr_file rw_file_perms;
+allow hal_fingerprint_default touchfeature_device:chr_file rw_file_perms;

@@ -51,17 +51,6 @@
 /mnt/vendor/persist/goodix(/.*)?                                u:object_r:vendor_fingerprint_data_file:s0
 /data/vendor/goodix(/.*)?                                       u:object_r:vendor_fingerprint_data_file:s0
 
-# FOD
-/sys/touchpanel/fod_status                                      u:object_r:sysfs_touchpanel:s0
-
-# Graphics
-/sys/devices/platform/[0-9]+.dispsys_config/drm/card[0-3]+/card[0-3]+-DSI-1/fod_ui_ready        u:object_r:vendor_sysfs_graphics:s0
-/sys/devices/platform/[0-9]+.dispsys_config/drm/card[0-3]+/card[0-3]+-DSI-1/brightness_clone    u:object_r:vendor_sysfs_graphics:s0
-/sys/devices/platform/[0-9]+.dispsys_config/drm/card[0-3]+/card[0-3]+-DSI-1/panel_info          u:object_r:vendor_sysfs_graphics:s0
-/sys/devices/platform/[0-9]+.dispsys_config/drm/card[0-3]+/card[0-3]+-DSI-1/doze_brightness     u:object_r:vendor_sysfs_graphics:s0
-/sys/devices/platform/[0-9]+.dispsys_config/drm/card[0-3]+/card[0-3]+-DSI-1/disp_param          u:object_r:vendor_sysfs_graphics:s0
-/sys/class/drm/card0-DSI-1/disp_param                                                           u:object_r:vendor_sysfs_graphics:s0
-
 # Latency
 /dev/cpu_dma_latency                                            u:object_r:latency_device:s0
 
@@ -70,17 +59,12 @@
 
 # HALs
 /(vendor|system/vendor)/bin/hw/android\.hardware\.biometrics\.fingerprint@2\.3-service\.cezanne    u:object_r:hal_fingerprint_default_exec:s0
-/(vendor|system/vendor)/bin/hw/android\.hardware\.light-service\.xiaomi                           u:object_r:hal_light_default_exec:s0
-/(vendor|system/vendor)/bin/hw/android\.hardware\.power-service\.cezanne-libperfmgr                u:object_r:hal_power_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.light-service\.cezanne                           u:object_r:hal_light_default_exec:s0
 /(vendor|system/vendor)/bin/hw/vendor\.xiaomi\.hardware\.citsensorservice@1\.1-service             u:object_r:hal_citsensorservice_default_exec:s0
 /(vendor|system/vendor)/bin/hw/vendor\.xiaomi\.hardware\.motor@1\.0-service                        u:object_r:hal_motor_default_exec:s0
 /(vendor|system/vendor)/bin/hw/vendor\.xiaomi\.hardware\.touchfeature@1\.0-service                 u:object_r:hal_touchfeature_default_exec:s0
 /(vendor|system/vendor)/bin/hw/vendor\.qti\.hardware\.vibrator\.service\.cezanne                   u:object_r:hal_vibrator_default_exec:s0
 /(vendor|system/vendor)/bin/mlipayd@1.1                                                            u:object_r:hal_mlipay_default_exec:s0
-
-# LEDs
-/sys/devices/platform/11cb1000.i2c9/i2c-9/9-0064/leds(/.*)?                        u:object_r:sysfs_leds:s0
-/sys/devices/platform/11d03000.i2c7/i2c-7/7-0064/leds(/.*)?                        u:object_r:sysfs_leds:s0
 
 # Widevine
 /(vendor|system/vendor)/bin/hw/android\.hardware\.drm-service\.widevine            u:object_r:hal_drm_widevine_exec:s0

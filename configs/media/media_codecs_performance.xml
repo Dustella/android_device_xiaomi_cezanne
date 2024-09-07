@@ -96,21 +96,6 @@ Only the three quirks included above are recognized at this point:
             <Limit name="measured-frame-rate-3840x2160" range="13-29" />
         </MediaCodec>
         <!-- Google codec -->
-        <MediaCodec name="OMX.google.mpeg4.encoder" type="video/mp4v-es" update="true">
-            <Limit name="measured-frame-rate-176x144" range="421-927" />
-        </MediaCodec>
-        <MediaCodec name="OMX.google.h263.encoder" type="video/3gpp" update="true">
-            <Limit name="measured-frame-rate-176x144" range="410-902" />
-        </MediaCodec>
-        <MediaCodec name="OMX.google.h264.encoder" type="video/avc" update="true">
-            <Limit name="measured-frame-rate-320x240" range="326-718" />
-            <Limit name="measured-frame-rate-720x480" range="98-216" />
-        </MediaCodec>
-        <MediaCodec name="OMX.google.vp8.encoder" type="video/x-vnd.on2.vp8" update="true">
-            <Limit name="measured-frame-rate-320x180" range="85-187" />
-            <Limit name="measured-frame-rate-640x360" range="31-69" />
-            <Limit name="measured-frame-rate-1280x720" range="27-60" />
-        </MediaCodec>
         <MediaCodec name="c2.android.avc.encoder" type="video/avc" update="true">
             <Limit name="measured-frame-rate-320x240" range="101-223" />
             <Limit name="measured-frame-rate-720x480" range="118-259" />
@@ -166,35 +151,6 @@ Only the three quirks included above are recognized at this point:
             <Limit name="measured-frame-rate-1920x1080" range="114-251" />
         </MediaCodec>
         <!-- Google codec -->
-        <MediaCodec name="OMX.google.mpeg4.decoder" type="video/mp4v-es" update="true">
-            <Limit name="measured-frame-rate-176x144" range="446-982" />
-        </MediaCodec>
-        <MediaCodec name="OMX.google.h263.decoder" type="video/3gpp" update="true">
-            <Limit name="measured-frame-rate-176x144" range="352-775" />
-        </MediaCodec>
-        <MediaCodec name="OMX.google.h264.decoder" type="video/avc" update="true">
-            <Limit name="measured-frame-rate-320x240" range="225-495" />
-            <Limit name="measured-frame-rate-720x480" range="61-134" />
-            <Limit name="measured-frame-rate-1280x720" range="26-57" />
-            <Limit name="measured-frame-rate-1920x1080" range="11-25" />
-        </MediaCodec>
-         <MediaCodec name="OMX.google.hevc.decoder" type="video/hevc" update="true">
-            <Limit name="measured-frame-rate-352x288" range="575-1265" />
-            <Limit name="measured-frame-rate-640x360" range="189-415" />
-            <Limit name="measured-frame-rate-720x480" range="152-335" />
-            <Limit name="measured-frame-rate-1280x720" range="53-116" />
-        </MediaCodec>
-        <MediaCodec name="OMX.google.vp8.decoder" type="video/x-vnd.on2.vp8" update="true">
-            <Limit name="measured-frame-rate-320x180" range="922-2029" />
-            <Limit name="measured-frame-rate-640x360" range="291-641" />
-            <Limit name="measured-frame-rate-1280x720" range="64-140" />
-            <Limit name="measured-frame-rate-1920x1080" range="26-57" />
-        </MediaCodec>
-        <MediaCodec name="OMX.google.vp9.decoder" type="video/x-vnd.on2.vp9" update="true">
-            <Limit name="measured-frame-rate-320x180" range="675-1484" />
-            <Limit name="measured-frame-rate-640x360" range="263-578" />
-            <Limit name="measured-frame-rate-1280x720" range="122-269" />
-        </MediaCodec>
         <MediaCodec name="c2.android.mpeg4.decoder" type="video/mp4v-es" update="true">
             <Limit name="measured-frame-rate-176x144" range="359-790" />
         </MediaCodec>
