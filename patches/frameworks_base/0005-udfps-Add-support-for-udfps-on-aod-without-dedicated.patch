@@ -1,0 +1,215 @@
+From e95a956f694a83d0bc71582c595432c94c2c19e4 Mon Sep 17 00:00:00 2001
+From: TheScarastic <warabhishek@gmail.com>
+Date: Tue, 3 Sep 2024 18:28:09 +0800
+Subject: [PATCH 5/5] udfps: Add support for udfps on aod without dedicated
+ sensor
+
+[markakash]: See, Google updated the onAcquiredGood to something more generic (onAcquired, with an acquiredInfo parameter)
+so the UdfpsOverlay can turn off HBM for the appropriate acquiredInfo messages. We are bascially adapting vendorCode to this method
+Change-Id: I4aa39efe3714bcc40ab3da862809ca9c8974c6bd
+
+This is squashed with the following commit:
+Author: TheScarastic <warabhishek@gmail.com>
+Date:   Sun Aug 21 18:40:57 2022 +0700
+
+    udfps: Make AOD vendor code overlayable.
+
+    Change-Id: If1aff1d0abb158487f7c99eba95124a2a9372c4f
+
+Test: test udfps on AOD without dedicated sensor
+
+Change-Id: I6f53efc5230ce48f22a02e6af665efc0d51c7052
+Signed-off-by: Akash Srivastava <akashniki@gmail.com>
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+---
+ .../BiometricFingerprintConstants.java          |  3 ---
+ .../camera2/impl/CaptureResultExtras.java       | 14 ++++++++++++++
+ .../fingerprint/IUdfpsOverlayController.aidl    |  2 +-
+ packages/SystemUI/res/values/lineage_config.xml |  3 +++
+ .../systemui/biometrics/UdfpsController.java    | 17 ++++++++++++++++-
+ .../aidl/FingerprintAuthenticationClient.java   |  2 +-
+ .../aidl/FingerprintEnrollClient.java           |  2 +-
+ .../hidl/FingerprintAuthenticationClient.java   |  7 +++++++
+ 8 files changed, 43 insertions(+), 7 deletions(-)
+
+diff --git a/core/java/android/hardware/biometrics/BiometricFingerprintConstants.java b/core/java/android/hardware/biometrics/BiometricFingerprintConstants.java
+index 770448bd..b5d26142 100644
+--- a/core/java/android/hardware/biometrics/BiometricFingerprintConstants.java
++++ b/core/java/android/hardware/biometrics/BiometricFingerprintConstants.java
+@@ -343,9 +343,6 @@ public interface BiometricFingerprintConstants {
+             case FINGERPRINT_ACQUIRED_IMMOBILE:
+             case FINGERPRINT_ACQUIRED_TOO_BRIGHT:
+             case FINGERPRINT_ACQUIRED_VENDOR:
+-                // Disable the UDFPS mode because the image capture has finished. The overlay
+-                // can be hidden later, once the authentication result arrives.
+-                return true;
+             case FINGERPRINT_ACQUIRED_UNKNOWN:
+             default:
+                 // Keep the UDFPS mode in case of an unknown message.
+diff --git a/core/java/android/hardware/camera2/impl/CaptureResultExtras.java b/core/java/android/hardware/camera2/impl/CaptureResultExtras.java
+index 8bf94986..0257ab97 100644
+--- a/core/java/android/hardware/camera2/impl/CaptureResultExtras.java
++++ b/core/java/android/hardware/camera2/impl/CaptureResultExtras.java
+@@ -75,6 +75,20 @@ public class CaptureResultExtras implements Parcelable {
+         this.readoutTimestamp = readoutTimestamp;
+     }
+ 
++    // Backwards-compatible constructor
++    public CaptureResultExtras(int requestId, int subsequenceId, int afTriggerId,
++                               int precaptureTriggerId, long frameNumber,
++                               int partialResultCount, int errorStreamId,
++                               String errorPhysicalCameraId, long lastCompletedRegularFrameNumber,
++                               long lastCompletedReprocessFrameNumber,
++                               long lastCompletedZslFrameNumber) {
++        this(requestId, subsequenceId, afTriggerId, precaptureTriggerId, frameNumber,
++                partialResultCount, errorStreamId, errorPhysicalCameraId,
++                lastCompletedRegularFrameNumber, lastCompletedReprocessFrameNumber,
++                lastCompletedZslFrameNumber,
++                false /*hasReadOutTimestamp*/, 0 /*readoutTimestamp*/);
++    }
++
+     @Override
+     public int describeContents() {
+         return 0;
+diff --git a/core/java/android/hardware/fingerprint/IUdfpsOverlayController.aidl b/core/java/android/hardware/fingerprint/IUdfpsOverlayController.aidl
+index dbb8e40f..8adda2f8 100644
+--- a/core/java/android/hardware/fingerprint/IUdfpsOverlayController.aidl
++++ b/core/java/android/hardware/fingerprint/IUdfpsOverlayController.aidl
+@@ -31,7 +31,7 @@ oneway interface IUdfpsOverlayController {
+     // Check acquiredInfo for the acquired type (BiometricFingerprintConstants#FingerprintAcquired).
+     // Check BiometricFingerprintConstants#shouldTurnOffHbm for whether the acquiredInfo
+     // should turn off HBM.
+-    void onAcquired(int sensorId, int acquiredInfo);
++    void onAcquired(int sensorId, int acquiredInfo, int vendorCode);
+ 
+     // Notifies of enrollment progress changes.
+     void onEnrollmentProgress(int sensorId, int remaining);
+diff --git a/packages/SystemUI/res/values/lineage_config.xml b/packages/SystemUI/res/values/lineage_config.xml
+index 79c28655..617bd3de 100644
+--- a/packages/SystemUI/res/values/lineage_config.xml
++++ b/packages/SystemUI/res/values/lineage_config.xml
+@@ -70,4 +70,7 @@
+          Possible values: 3, 3.1, 3.2, 4, 4.1, 4.2
+     -->
+     <string name="config_screenRecorderAVCProfileLevel" translatable="false">4.2</string>
++
++    <!-- Udfps vendor code -->
++    <integer name="config_udfpsVendorCode">0</integer>
+ </resources>
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java
+index 48ecbe29..0ea05c18 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java
+@@ -25,6 +25,9 @@ import static android.hardware.biometrics.BiometricRequestConstants.REASON_ENROL
+ import static android.hardware.biometrics.BiometricRequestConstants.REASON_ENROLL_FIND_SENSOR;
+ 
+ import static com.android.internal.util.LatencyTracker.ACTION_UDFPS_ILLUMINATE;
++
++import static android.hardware.biometrics.BiometricFingerprintConstants.FINGERPRINT_ACQUIRED_VENDOR;
++
+ import static com.android.internal.util.Preconditions.checkNotNull;
+ import static com.android.systemui.classifier.Classifier.UDFPS_AUTHENTICATION;
+ 
+@@ -224,6 +227,7 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+ 
+     private boolean mUseFrameworkDimming;
+     private int[][] mBrightnessAlphaArray;
++    private final int mUdfpsVendorCode;
+ 
+     @VisibleForTesting
+     public static final VibrationAttributes UDFPS_VIBRATION_ATTRIBUTES =
+@@ -328,7 +332,7 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+         @Override
+         public void onAcquired(
+                 int sensorId,
+-                @BiometricFingerprintConstants.FingerprintAcquired int acquiredInfo
++                @BiometricFingerprintConstants.FingerprintAcquired int acquiredInfo, int vendorCode
+         ) {
+             if (BiometricFingerprintConstants.shouldDisableUdfpsDisplayMode(acquiredInfo)) {
+                 boolean acquiredGood = acquiredInfo == FINGERPRINT_ACQUIRED_GOOD;
+@@ -343,6 +347,16 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+                     unconfigureDisplay(view);
+                     tryAodSendFingerUp();
+                 });
++            } else {
++                boolean acquiredVendor = acquiredInfo == FINGERPRINT_ACQUIRED_VENDOR;
++                if (!acquiredVendor || (!mStatusBarStateController.isDozing() && mScreenOn)) {
++                    return;
++                }
++                if (vendorCode == mUdfpsVendorCode) {
++                    mPowerManager.wakeUp(mSystemClock.uptimeMillis(),
++                            PowerManager.WAKE_REASON_GESTURE, TAG);
++                    onAodInterrupt(0, 0, 0, 0);
++                }
+             }
+         }
+ 
+@@ -774,6 +788,7 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+ 
+         udfpsHapticsSimulator.setUdfpsController(this);
+         udfpsShell.setUdfpsOverlayController(mUdfpsOverlayController);
++        mUdfpsVendorCode = mContext.getResources().getInteger(com.android.systemui.res.R.integer.config_udfpsVendorCode);
+     }
+ 
+     /**
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintAuthenticationClient.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintAuthenticationClient.java
+index 93d1b6e0..9a4de3b5 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintAuthenticationClient.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintAuthenticationClient.java
+@@ -286,7 +286,7 @@ public class FingerprintAuthenticationClient
+         // for most ACQUIRED messages. See BiometricFingerprintConstants#FingerprintAcquired
+         mAuthenticationStateListeners.onAuthenticationAcquired(
+                 BiometricSourceType.FINGERPRINT, getRequestReason(), acquiredInfo);
+-        mSensorOverlays.ifUdfps(controller -> controller.onAcquired(getSensorId(), acquiredInfo));
++        mSensorOverlays.ifUdfps(controller -> controller.onAcquired(getSensorId(), acquiredInfo, vendorCode));
+         super.onAcquired(acquiredInfo, vendorCode);
+         PerformanceTracker pt = PerformanceTracker.getInstanceForSensorId(getSensorId());
+         pt.incrementAcquireForUser(getTargetUserId(), isCryptoOperation());
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintEnrollClient.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintEnrollClient.java
+index a24ab1d0..78a24b35 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintEnrollClient.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintEnrollClient.java
+@@ -169,7 +169,7 @@ public class FingerprintEnrollClient extends EnrollClient<AidlSession> implement
+                 vibrateSuccess();
+             }
+             mSensorOverlays.ifUdfps(
+-                    controller -> controller.onAcquired(getSensorId(), acquiredInfo));
++                    controller -> controller.onAcquired(getSensorId(), acquiredInfo, vendorCode));
+         }
+ 
+         mSensorOverlays.ifUdfps(controller -> {
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/hidl/FingerprintAuthenticationClient.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/hidl/FingerprintAuthenticationClient.java
+index b6311afb..3cc4d1b3 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/hidl/FingerprintAuthenticationClient.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/hidl/FingerprintAuthenticationClient.java
+@@ -71,6 +71,7 @@ class FingerprintAuthenticationClient
+     private static final String TAG = "Biometrics/FingerprintAuthClient";
+ 
+     private final LockoutFrameworkImpl mLockoutFrameworkImpl;
++    @Nullable private final IUdfpsOverlayController mUdfpsOverlayController;
+     @NonNull private final SensorOverlays mSensorOverlays;
+     @NonNull private final FingerprintSensorPropertiesInternal mSensorProps;
+     @NonNull private final CallbackWithProbe<Probe> mALSProbeCallback;
+@@ -99,6 +100,7 @@ class FingerprintAuthenticationClient
+                 isStrongBiometric, taskStackListener, lockoutTracker, allowBackgroundAuthentication,
+                 false /* shouldVibrate */, sensorStrength);
+         setRequestId(requestId);
++        mUdfpsOverlayController = udfpsOverlayController;
+         mLockoutFrameworkImpl = lockoutTracker;
+         if (sidefpsControllerRefactor()) {
+             mSensorOverlays = new SensorOverlays(udfpsOverlayController);
+@@ -206,6 +208,11 @@ class FingerprintAuthenticationClient
+                 BiometricSourceType.FINGERPRINT, getRequestReason(), acquiredInfo);
+         super.onAcquired(acquiredInfo, vendorCode);
+ 
++        try {
++            mUdfpsOverlayController.onAcquired(getSensorId(), acquiredInfo, vendorCode);
++        } catch (Exception e) {
++        }
++
+         @LockoutTracker.LockoutMode final int lockoutMode =
+                 getLockoutTracker().getLockoutModeForUser(getTargetUserId());
+         if (lockoutMode == LockoutTracker.LOCKOUT_NONE) {
+-- 
+2.43.0
+
