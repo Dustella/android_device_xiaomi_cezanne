@@ -1,0 +1,8 @@
+{
+    global:
+        __aeabi_cdcmpeq;
+        __aeabi_cdcmple;
+        __aeabi_cdrcmple;
+        __aeabi_drsub;
+    local: *;
+};

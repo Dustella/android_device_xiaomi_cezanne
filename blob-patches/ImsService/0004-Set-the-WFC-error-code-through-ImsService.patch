@@ -1,0 +1,90 @@
+WfcHandler.onWfcPdnError() cast ImsManager to MtkImsManager, which the
+platform does not provide, and crashed the IMS process on every WFC PDN
+error. Forward the error to the ImsService singleton's per-phone setter.
+
+diff --git a/smali/com/mediatek/wfo/impl/WfcHandler.smali b/smali/com/mediatek/wfo/impl/WfcHandler.smali
+--- a/smali/com/mediatek/wfo/impl/WfcHandler.smali
++++ b/smali/com/mediatek/wfo/impl/WfcHandler.smali
+@@ -2223,7 +2223,7 @@
+     invoke-static {v4, v11}, Landroid/telephony/Rlog;->e(Ljava/lang/String;Ljava/lang/String;)I
+ 
+     .line 573
+-    if-eqz v7, :cond_2
++    if-eqz v7, :cond_3
+ 
+     .line 575
+     iget-object v11, v0, Lcom/mediatek/wfo/impl/WfcHandler;->mContext:Landroid/content/Context;
+@@ -2234,13 +2234,18 @@
+ 
+     .line 576
+     .local v11, "mgr":Lcom/android/ims/ImsManager;
+-    move-object v12, v11
++    const/4 v12, 0x0
++
++    invoke-static {v12}, Lcom/mediatek/ims/ImsService;->getInstance(Landroid/content/Context;)Lcom/mediatek/ims/ImsService;
+ 
+-    check-cast v12, Lcom/mediatek/ims/internal/MtkImsManager;
++    move-result-object v12
+ 
+-    invoke-virtual {v12, v7}, Lcom/mediatek/ims/internal/MtkImsManager;->setWfcRegErrorCode(I)V
++    if-eqz v12, :cond_1
++
++    invoke-virtual {v12, v10, v7}, Lcom/mediatek/ims/ImsService;->setWfcRegErrorCode(II)V
+ 
+     .line 579
++    :cond_1
+     new-instance v12, Landroid/content/Intent;
+ 
+     const-string v13, "com.android.imsconnection.DISCONNECTED"
+@@ -2256,11 +2261,11 @@
+     .line 581
+     sget v13, Lcom/mediatek/wfo/impl/WfcHandler;->CODE_WFC_EPDG_IPSEC_SETUP_ERROR:I
+ 
+-    if-ne v7, v13, :cond_1
++    if-ne v7, v13, :cond_2
+ 
+     sget v13, Lcom/mediatek/wfo/impl/WfcHandler;->SUB_CAUSE_IKEV2_24:I
+ 
+-    if-ne v9, v13, :cond_1
++    if-ne v9, v13, :cond_2
+ 
+     .line 585
+     new-instance v13, Landroid/telephony/ims/ImsReasonInfo;
+@@ -2310,7 +2315,7 @@
+ 
+     .line 595
+     .local v8, "bVal":Z
+-    if-eqz v8, :cond_1
++    if-eqz v8, :cond_2
+ 
+     .line 596
+     const-string v13, "Set WFC setting OFF."
+@@ -2325,7 +2330,7 @@
+     .line 600
+     .end local v5    # "imsReasonInfo":Landroid/telephony/ims/ImsReasonInfo;
+     .end local v8    # "bVal":Z
+-    :cond_1
++    :cond_2
+     iget-object v4, v0, Lcom/mediatek/wfo/impl/WfcHandler;->mContext:Landroid/content/Context;
+ 
+     const-string v5, "com.mediatek.permission.IMS_ERR_NOTIFICATION"
+@@ -2335,8 +2340,8 @@
+     .line 603
+     .end local v11    # "mgr":Lcom/android/ims/ImsManager;
+     .end local v12    # "intent":Landroid/content/Intent;
+-    :cond_2
+-    if-nez v6, :cond_3
++    :cond_3
++    if-nez v6, :cond_4
+ 
+     .line 604
+     iget-object v4, v0, Lcom/mediatek/wfo/impl/WfcHandler;->mWosExt:Lcom/mediatek/wfo/op/IWosExt;
+@@ -2347,7 +2352,7 @@
+     return-void
+ 
+     .line 607
+-    :cond_3
++    :cond_4
+     iget-object v4, v0, Lcom/mediatek/wfo/impl/WfcHandler;->mWosExt:Lcom/mediatek/wfo/op/IWosExt;
+ 
+     invoke-interface {v4, v7}, Lcom/mediatek/wfo/op/IWosExt;->showPDNErrorMessages(I)V

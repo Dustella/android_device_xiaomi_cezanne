@@ -1,0 +1,9 @@
+// Preserve the Android 11 HAL attributes. The XML omits optional HIDL versions
+// retired from this framework and retains all stock kernel and required HAL rules.
+prebuilt_etc_xml {
+    name: "cezanne_framework_compatibility_matrix.5.xml",
+    src: "compatibility_matrix.5.xml",
+    filename_from_src: true,
+    relative_install_path: "vintf",
+    schema: ":compatibility_matrix_schema",
+}

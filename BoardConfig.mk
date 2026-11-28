@@ -28,7 +28,7 @@ BOARD_AVB_VBMETA_SYSTEM := system
 BOARD_AVB_VBMETA_SYSTEM_KEY_PATH := external/avb/test/data/testkey_rsa2048.pem
 BOARD_AVB_VBMETA_SYSTEM_ALGORITHM := SHA256_RSA2048
 BOARD_AVB_VBMETA_SYSTEM_ROLLBACK_INDEX := $(PLATFORM_SECURITY_PATCH_TIMESTAMP)
-BOARD_AVB_VBMETA_SYSTEM_ROLLBACK_INDEX_LOCATION := 1
+BOARD_AVB_VBMETA_SYSTEM_ROLLBACK_INDEX_LOCATION := 2
 BOARD_AVB_RECOVERY_KEY_PATH := external/avb/test/data/testkey_rsa2048.pem
 BOARD_AVB_RECOVERY_ALGORITHM := SHA256_RSA2048
 BOARD_AVB_RECOVERY_ROLLBACK_INDEX := 1
@@ -37,7 +37,7 @@ BOARD_AVB_VBMETA_VENDOR := vendor
 BOARD_AVB_VBMETA_VENDOR_KEY_PATH := external/avb/test/data/testkey_rsa2048.pem
 BOARD_AVB_VBMETA_VENDOR_ALGORITHM := SHA256_RSA2048
 BOARD_AVB_VBMETA_VENDOR_ROLLBACK_INDEX := $(PLATFORM_SECURITY_PATCH_TIMESTAMP)
-BOARD_AVB_VBMETA_VENDOR_ROLLBACK_INDEX_LOCATION := 2
+BOARD_AVB_VBMETA_VENDOR_ROLLBACK_INDEX_LOCATION := 4
 
 # APEX
 DEXPREOPT_GENERATE_APEX_IMAGE := true
@@ -47,12 +47,12 @@ TARGET_BOOTLOADER_BOARD_NAME := cezanne
 TARGET_NO_BOOTLOADER := true
 
 # Build system
-BUILD_BROKEN_DUP_RULES := true
-BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
 BUILD_BROKEN_VENDOR_PROPERTY_NAMESPACE := true
 
 # Display
 TARGET_SCREEN_DENSITY := 480
+# The MT6885 gralloc HAL allocates buffers through /dev/ion.
+$(call soong_config_set_bool,libion,legacy_impl,true)
 
 # Fingerprint
 TARGET_USES_FOD_ZPOS := true
@@ -61,6 +61,7 @@ TARGET_SURFACEFLINGER_UDFPS_LIB := //$(DEVICE_PATH):libudfps_extension.cezanne
 # Init
 TARGET_INIT_VENDOR_LIB := //$(DEVICE_PATH):libinit_cezanne
 TARGET_RECOVERY_DEVICE_MODULES := libinit_cezanne
+$(call soong_config_set,libinit,boot_rescue_lib,//$(DEVICE_PATH):libcezanne_boot_rescue)
 
 # Kernel
 BOARD_KERNEL_CMDLINE := bootopt=64S3,32N2,64N2
@@ -83,11 +84,15 @@ BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOTIMG_HEADER_VERSION)
 BOARD_MKBOOTIMG_ARGS += --pagesize $(BOARD_KERNEL_PAGESIZE)
 BOARD_KERNEL_IMAGE_NAME := Image.gz
 BOARD_INCLUDE_DTB_IN_BOOTIMG := true
-TARGET_KERNEL_ADDITIONAL_FLAGS := LLVM=1 LLVM_IAS=1 AS=llvm-as AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip HOSTCFLAGS="-fuse-ld=lld -Wno-unused-command-line-argument"
+TARGET_KERNEL_ADDITIONAL_FLAGS := LLVM=1 LLVM_IAS=1
+TARGET_KERNEL_ADDITIONAL_FLAGS += CROSS_COMPILE=aarch64-linux-gnu-
+TARGET_KERNEL_ADDITIONAL_FLAGS += CROSS_COMPILE_ARM32=arm-linux-gnueabi- CLANG_TRIPLE_ARM32=arm-linux-gnueabi-
 TARGET_KERNEL_SOURCE := kernel/xiaomi/mt6885
 TARGET_KERNEL_CONFIG := vendor/cezanne_user_defconfig
+TARGET_KERNEL_CLANG_PATH := $(abspath prebuilts/clang/kernel/$(HOST_PREBUILT_TAG)/clang-r416183b)
 BOARD_KERNEL_SEPARATED_DTBO := false
-BOARD_PREBUILT_DTBOIMAGE := $(DEVICE_PATH)/prebuilt/dtbo.img
+# Stock MIUI 12.5.11 DTBO, extracted through proprietary-firmware.txt.
+BOARD_PREBUILT_DTBOIMAGE := vendor/xiaomi/cezanne/radio/dtbo-stock.img
 
 # Metadata
 BOARD_USES_METADATA_PARTITION := true
@@ -132,6 +137,8 @@ TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor.prop
 TARGET_POWER_LIBPERFMGR_MODE_EXTENSION_LIB := //$(DEVICE_PATH):libperfmgr-ext-xiaomi
 
 # Recovery
+# Cezanne uses a dedicated recovery and a single set of Android partitions.
+AB_OTA_UPDATER := false
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/rootdir/etc/fstab.mt6885
 BOARD_INCLUDE_RECOVERY_DTBO := true
 TARGET_RECOVERY_PIXEL_FORMAT := BGRA_8888
@@ -141,8 +148,8 @@ TARGET_USERIMAGES_USE_F2FS := true
 # Releasetools
 TARGET_RELEASETOOLS_EXTENSIONS := $(DEVICE_PATH)/releasetools
 
-# Security patch level
-VENDOR_SECURITY_PATCH := 2021-08-01
+# Security patch level reported by the MIUI 12.5.11 vendor image
+VENDOR_SECURITY_PATCH := 2020-01-05
 
 # Sepolicy
 include device/mediatek/sepolicy_vndr/SEPolicy.mk
@@ -150,14 +157,17 @@ SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/private
 SYSTEM_EXT_PUBLIC_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/public
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/vendor
 
+# USB: the stock HIDL gadget HAL needs the device's legacy configfs layout.
+$(call soong_config_set,mediatek_gadget,use_custom_usb_gadget_rc,true)
+
 # VINTF
 DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
 DEVICE_MATRIX_FILE := $(DEVICE_PATH)/compatibility_matrix.xml
-DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE := \
-    $(DEVICE_PATH)/framework_compatibility_matrix.xml \
-    vendor/lineage/config/device_framework_matrix.xml
+DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE := $(DEVICE_PATH)/framework_compatibility_matrix.xml
 
 # Wifi
+# The Android 11 MTK blob uses the function table preceding the RTT v3/v4 slots.
+$(call soong_config_set_bool,mediatek_wifi_hal,use_pre_u_qpr2_struct,true)
 WPA_SUPPLICANT_VERSION := VER_0_8_X
 BOARD_HOSTAPD_DRIVER := NL80211
 WIFI_DRIVER_FW_PATH_PARAM := "/dev/wmtWifi"

@@ -1,7 +1,21 @@
+// Stock MIUI 12.5.11 telephony framework, extracted by extract-files.py into
+// vendor/xiaomi/cezanne (see the IMS-Framework section of proprietary-files.txt).
+
+// The shipped IMS DEX uses the Lineage metrics ABI, including the SMS message ID.
+// Add the stub as a secondary DEX before android_app_import signs the APK.
+java_genrule {
+    name: "cezanne-ims-compat-apk",
+    tools: ["zip2zip", "merge_zips"],
+    srcs: [":cezanne-stock-ims-apk", ":telephony-common-stub"],
+    out: ["ImsService.apk"],
+    cmd: "$(location zip2zip) -i $(location :telephony-common-stub) -o $(genDir)/metrics.zip classes.dex:classes2.dex && " +
+        "$(location merge_zips) $(out) $(location :cezanne-stock-ims-apk) $(genDir)/metrics.zip",
+}
+
 android_app_import {
 	name: "ImsService",
 	owner: "xiaomi",
-	apk: "priv-app/ImsService/ImsService.apk",
+	apk: ":cezanne-ims-compat-apk",
 	certificate: "platform",
 	dex_preopt: {
 			enabled: false,
@@ -10,55 +24,74 @@ android_app_import {
 }
 
 dex_import {
-	name: "mediatek-common",
+	name: "mediatek-common_cezanne",
+	stem: "mediatek-common",
 	owner: "xiaomi",
-	jars: ["framework/mediatek-common.jar"],
+	jars: [":cezanne-stock-mediatek-common"],
 }
 
 dex_import {
 	name: "mediatek-framework",
 	owner: "xiaomi",
-	jars: ["framework/mediatek-framework.jar"],
+	jars: [":cezanne-stock-mediatek-framework"],
 }
 
 dex_import {
 	name: "mediatek-ims-base",
 	owner: "xiaomi",
-	jars: ["framework/mediatek-ims-base.jar"],
+	jars: [":cezanne-stock-mediatek-ims-base"],
 }
 
 dex_import {
 	name: "mediatek-ims-common",
 	owner: "xiaomi",
-	jars: ["framework/mediatek-ims-common.jar"],
+	jars: [":cezanne-stock-mediatek-ims-common"],
 }
 
 dex_import {
 	name: "mediatek-ims-extension-plugin",
 	owner: "xiaomi",
-	jars: ["framework/mediatek-ims-extension-plugin.jar"],
+	jars: [":cezanne-stock-mediatek-ims-extension-plugin"],
 }
 
 dex_import {
 	name: "mediatek-ims-legacy",
 	owner: "xiaomi",
-	jars: ["framework/mediatek-ims-legacy.jar"],
+	jars: [":cezanne-stock-mediatek-ims-legacy"],
 }
 
 dex_import {
-	name: "mediatek-telecom-common",
+	name: "mediatek-telecom-common_cezanne",
+	stem: "mediatek-telecom-common",
 	owner: "xiaomi",
-	jars: ["framework/mediatek-telecom-common.jar"],
+	jars: [":cezanne-stock-mediatek-telecom-common"],
 }
 
 dex_import {
 	name: "mediatek-telephony-base",
 	owner: "xiaomi",
-	jars: ["framework/mediatek-telephony-base.jar"],
+	jars: [":cezanne-stock-mediatek-telephony-base"],
+}
+
+java_binary_host {
+    name: "cezanne-telephony-compat-dex",
+    srcs: ["tools/TelephonyCompatDex.java"],
+    main_class: "com.android.tools.smali.dexlib2.writer.pool.TelephonyCompatDex",
+    static_libs: ["smali-dexlib2"],
+}
+
+genrule {
+    name: "cezanne-telephony-compat-jar",
+    tools: ["cezanne-telephony-compat-dex", "soong_zip"],
+    srcs: [":cezanne-stock-mediatek-telephony-common"],
+    out: ["mediatek-telephony-common.jar"],
+    cmd: "$(location cezanne-telephony-compat-dex) $(in) $(genDir)/classes.dex && " +
+        "$(location soong_zip) -o $(out) -C $(genDir) -f $(genDir)/classes.dex",
 }
 
 dex_import {
-	name: "mediatek-telephony-common",
+	name: "mediatek-telephony-common_cezanne",
+	stem: "mediatek-telephony-common",
 	owner: "xiaomi",
-	jars: ["framework/mediatek-telephony-common.jar"],
+	jars: [":cezanne-telephony-compat-jar"],
 }

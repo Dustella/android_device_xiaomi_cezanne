@@ -1,0 +1,5 @@
+# Firmware images from cezanne-user 11 RP1A.200720.011 V12.5.11.0.RJNCNXM release-keys
+
+# BoardConfig.mk uses this as BOARD_PREBUILT_DTBOIMAGE. The radio copy gets a
+# distinct name so it does not collide with $(PRODUCT_OUT)/dtbo.img.
+dtbo.img:dtbo-stock.img|a771ab40975776c49b7961ec3136f21d966df8d7

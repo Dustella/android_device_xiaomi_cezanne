@@ -1,0 +1,6 @@
+cc_library_shared {
+    name: "libshim_cezanne_system_basename",
+    compile_multilib: "32",
+    srcs: ["basename.cpp"],
+    shared_libs: ["libbase"],
+}

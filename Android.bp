@@ -8,9 +8,6 @@ soong_namespace {
     imports: [
         "hardware/google/interfaces",
         "hardware/google/pixel",
+        "vendor/xiaomi/cezanne",
     ],
-}
-
-cc_library_shared {
-    name: "libldacBT_bco",
 }

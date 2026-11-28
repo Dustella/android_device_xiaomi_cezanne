@@ -199,13 +199,13 @@ Return<uint64_t> BiometricsFingerprint::preEnroll() {
 
 Return<RequestStatus> BiometricsFingerprint::enroll(const hidl_array<uint8_t, 69>& hat,
                                                     uint32_t gid, uint32_t timeoutSec) {
-    touchFeatureService->setTouchMode(TOUCH_FOD_ENABLE, 1);
+    touchFeatureService->setModeValue(TOUCH_FOD_ENABLE, 1);
     const hw_auth_token_t* authToken = reinterpret_cast<const hw_auth_token_t*>(hat.data());
     return ErrorFilter(mDevice->enroll(mDevice, authToken, gid, timeoutSec));
 }
 
 Return<RequestStatus> BiometricsFingerprint::postEnroll() {
-    touchFeatureService->resetTouchMode(TOUCH_FOD_ENABLE);
+    touchFeatureService->modeReset(TOUCH_FOD_ENABLE);
     return ErrorFilter(mDevice->post_enroll(mDevice));
 }
 
@@ -214,7 +214,7 @@ Return<uint64_t> BiometricsFingerprint::getAuthenticatorId() {
 }
 
 Return<RequestStatus> BiometricsFingerprint::cancel() {
-    touchFeatureService->resetTouchMode(TOUCH_FOD_ENABLE);
+    touchFeatureService->modeReset(TOUCH_FOD_ENABLE);
     return ErrorFilter(mDevice->cancel(mDevice));
 }
 
@@ -246,7 +246,7 @@ Return<RequestStatus> BiometricsFingerprint::setActiveGroup(uint32_t gid,
 }
 
 Return<RequestStatus> BiometricsFingerprint::authenticate(uint64_t operationId, uint32_t gid) {
-    touchFeatureService->setTouchMode(TOUCH_FOD_ENABLE, 1);
+    touchFeatureService->setModeValue(TOUCH_FOD_ENABLE, 1);
     return ErrorFilter(mDevice->authenticate(mDevice, operationId, gid));
 }
 
@@ -432,7 +432,7 @@ Return<bool> BiometricsFingerprint::isUdfps(uint32_t /* sensorId */) {
 Return<void> BiometricsFingerprint::onFingerDown(uint32_t /* x */, uint32_t /* y */,
                                                 float /* minor */, float /* major */) {
     usleep(30000);
-    touchFeatureService->setTouchMode(TOUCH_FOD_ENABLE, 1);
+    touchFeatureService->setModeValue(TOUCH_FOD_ENABLE, 1);
     set(DISPPARAM_PATH, DISPPARAM_HBM_FOD_ON);
     mDevice->extCmd(mDevice, COMMAND_NIT, PARAM_NIT_FOD);
     return Void();
@@ -440,7 +440,7 @@ Return<void> BiometricsFingerprint::onFingerDown(uint32_t /* x */, uint32_t /* y
 
 Return<void> BiometricsFingerprint::onFingerUp() {
     set(DISPPARAM_PATH, DISPPARAM_HBM_FOD_OFF);
-    touchFeatureService->resetTouchMode(TOUCH_FOD_ENABLE);
+    touchFeatureService->modeReset(TOUCH_FOD_ENABLE);
     mDevice->extCmd(mDevice, COMMAND_NIT, PARAM_NIT_NONE);
     return Void();
 }

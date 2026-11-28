@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<permissions>
+    <!-- Android 11 IMS plugins and EngineerMode expect this former boot library. -->
+    <library name="mediatek-telephony-common"
+             file="/system/framework/mediatek-telephony-common.jar"
+             on-bootclasspath-before="31" />
+</permissions>

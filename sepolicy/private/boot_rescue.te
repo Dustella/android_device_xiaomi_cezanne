@@ -1,0 +1,5 @@
+# Only PID 1 creates and consumes this one-byte per-device failure record.
+type cezanne_boot_failure_file, file_type;
+type_transition init metadata_file:file cezanne_boot_failure_file "cezanne-boot-failures";
+allow init metadata_file:dir { add_name remove_name search read open write getattr };
+allow init cezanne_boot_failure_file:file create_file_perms;

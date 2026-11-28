@@ -1,19 +1,42 @@
 #pragma once
 
+#include <media/AudioTrack.h>
+
+#include <bit>
+#include <cstddef>
+
 using namespace android;
 
 namespace {
-class LegacyCallbackWrapper : public AudioTrack::IAudioTrackCallback {
-  const AudioTrack::legacy_callback_t mCallback;
+using LegacyCallback = void (*)(int, void*, void*);
+
+// Android 11 AudioTrack::Buffer, as passed by address to the stock callback.
+struct LegacyBuffer {
+  size_t frameCount;
+  size_t size;
+  void* data;
+  uint32_t sequence;
+};
+static_assert(sizeof(LegacyBuffer) == 16 && offsetof(LegacyBuffer, size) == 4 &&
+              offsetof(LegacyBuffer, data) == 8 && offsetof(LegacyBuffer, sequence) == 12);
+
+class LegacyCallbackWrapper final : public AudioTrack::IAudioTrackCallback {
+  const LegacyCallback mCallback;
   void *const mData;
 
+  size_t dispatchBuffer(int event, const AudioTrack::Buffer& buffer) {
+    // Both armeabi-v7a layouts contain the same four words. The callback may
+    // change the legacy size field. AudioTrack consumes that byte count.
+    auto legacy = std::bit_cast<LegacyBuffer>(buffer);
+    mCallback(event, mData, &legacy);
+    return legacy.size;
+  }
+
 public:
-  LegacyCallbackWrapper(AudioTrack::legacy_callback_t callback, void *user)
+  LegacyCallbackWrapper(LegacyCallback callback, void *user)
       : mCallback(callback), mData(user) {}
   size_t onMoreData(const AudioTrack::Buffer &buffer) override {
-    AudioTrack::Buffer copy = buffer;
-    mCallback(AudioTrack::EVENT_MORE_DATA, mData, static_cast<void *>(&copy));
-    return copy.size();
+    return dispatchBuffer(AudioTrack::EVENT_MORE_DATA, buffer);
   }
   void onUnderrun() override {
     mCallback(AudioTrack::EVENT_UNDERRUN, mData, nullptr);
@@ -37,10 +60,7 @@ public:
     mCallback(AudioTrack::EVENT_STREAM_END, mData, nullptr);
   }
   size_t onCanWriteMoreData(const AudioTrack::Buffer &buffer) override {
-    AudioTrack::Buffer copy = buffer;
-    mCallback(AudioTrack::EVENT_CAN_WRITE_MORE_DATA, mData,
-              static_cast<void *>(&copy));
-    return copy.size();
+    return dispatchBuffer(AudioTrack::EVENT_CAN_WRITE_MORE_DATA, buffer);
   }
 };
 

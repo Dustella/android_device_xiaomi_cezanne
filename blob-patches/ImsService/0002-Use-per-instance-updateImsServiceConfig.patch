@@ -1,0 +1,31 @@
+The static ImsManager.updateImsServiceConfig(Context, int, boolean) was
+removed; call the per-phone instance method instead.
+
+diff --git a/smali/com/mediatek/ims/plugin/impl/ImsManagerOemPluginBase.smali b/smali/com/mediatek/ims/plugin/impl/ImsManagerOemPluginBase.smali
+--- a/smali/com/mediatek/ims/plugin/impl/ImsManagerOemPluginBase.smali
++++ b/smali/com/mediatek/ims/plugin/impl/ImsManagerOemPluginBase.smali
+@@ -32,14 +32,20 @@
+ .end method
+ 
+ .method public updateImsServiceConfig(Landroid/content/Context;IZ)V
+-    .locals 0
++    .locals 1
+     .param p1, "context"    # Landroid/content/Context;
+     .param p2, "phoneId"    # I
+     .param p3, "force"    # Z
+ 
+-    .line 64
+-    invoke-static {p1, p2, p3}, Lcom/android/ims/ImsManager;->updateImsServiceConfig(Landroid/content/Context;IZ)V
++    invoke-static {p1, p2}, Lcom/android/ims/ImsManager;->getInstance(Landroid/content/Context;I)Lcom/android/ims/ImsManager;
++
++    move-result-object v0
++
++    .local v0, "imsManager":Lcom/android/ims/ImsManager;
++    if-eqz v0, :cond_0
++
++    invoke-virtual {v0}, Lcom/android/ims/ImsManager;->updateImsServiceConfig()V
+ 
+-    .line 65
++    :cond_0
+     return-void
+ .end method

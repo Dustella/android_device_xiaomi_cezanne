@@ -1,0 +1,23 @@
+getSimStateForSlotIndex() moved from SubscriptionManager to TelephonyManager.
+
+diff --git a/smali/com/mediatek/telephony/MtkTelephonyManagerEx.smali b/smali/com/mediatek/telephony/MtkTelephonyManagerEx.smali
+--- a/smali/com/mediatek/telephony/MtkTelephonyManagerEx.smali
++++ b/smali/com/mediatek/telephony/MtkTelephonyManagerEx.smali
+@@ -3086,7 +3086,7 @@
+     .param p1, "slotId"    # I
+ 
+     .line 1453
+-    invoke-static {p1}, Landroid/telephony/SubscriptionManager;->getSimStateForSlotIndex(I)I
++    invoke-static {p1}, Landroid/telephony/TelephonyManager;->getSimStateForSlotIndex(I)I
+ 
+     move-result v0
+ 
+@@ -3131,7 +3131,7 @@
+     .param p1, "slotId"    # I
+ 
+     .line 1424
+-    invoke-static {p1}, Landroid/telephony/SubscriptionManager;->getSimStateForSlotIndex(I)I
++    invoke-static {p1}, Landroid/telephony/TelephonyManager;->getSimStateForSlotIndex(I)I
+ 
+     move-result v0
+ 

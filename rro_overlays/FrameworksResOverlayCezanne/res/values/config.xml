@@ -891,6 +891,13 @@
         <item>9,1</item>
     </string-array>
 
+    <!-- Goodix reports HBM status, enrollment start and finger down before capture. -->
+    <integer-array name="config_udfps_enroll_pre_capture_vendor_codes" translatable="false">
+        <item>20</item>
+        <item>21</item>
+        <item>22</item>
+    </integer-array>
+
     <!-- The properties of a UDFPS sensor in pixels, in the order listed below: -->
     <integer-array name="config_udfps_sensor_props" translatable="false" >
      <!--

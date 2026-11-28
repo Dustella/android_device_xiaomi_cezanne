@@ -1,0 +1,8 @@
+cc_library_shared {
+    name: "libshim_cezanne_mnl_host",
+    vendor: true,
+    compile_multilib: "32",
+    srcs: ["callback.S", "lookup.c"],
+    system_shared_libs: ["libc", "libdl"],
+    stl: "none",
+}

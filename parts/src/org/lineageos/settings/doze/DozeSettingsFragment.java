@@ -134,8 +134,8 @@ public class DozeSettingsFragment extends PreferenceFragment implements OnPrefer
         @Override
         public Dialog onCreateDialog(Bundle savedInstanceState) {
             return new AlertDialog.Builder(getActivity())
-                    .setTitle(R.string.doze_settings_help_title)
-                    .setMessage(R.string.doze_settings_help_text)
+                    .setTitle(R.string.ambient_display_gestures_title)
+                    .setMessage(R.string.ambient_display_gestures_summary)
                     .setNegativeButton(R.string.dialog_ok, (dialog, which) -> dialog.cancel())
                     .create();
         }

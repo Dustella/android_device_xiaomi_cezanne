@@ -29,12 +29,40 @@ cc_library_shared {
     vendor: true
 }
 
-cc_library {
-    name: "libgui_shim_miuicamera",
-    srcs: ["libgui_shim_miuicamera.c"],
-}
-
 cc_library_shared {
     name: "libjni_shim",
     srcs: ["libjni_shim.c"],
+}
+
+cc_library_shared {
+    name: "libshim_hevce_builtins",
+    vendor: true,
+    compile_multilib: "32",
+    stl: "none",
+    system_shared_libs: ["libc"],
+    static_libs: ["libclang_rt.builtins-exported"],
+    ldflags: [
+        "-Wl,-u,__aeabi_cdcmpeq",
+        "-Wl,-u,__aeabi_cdcmple",
+        "-Wl,-u,__aeabi_cdrcmple",
+        "-Wl,-u,__aeabi_drsub",
+    ],
+    version_script: "hevce_builtins.map",
+}
+
+cc_library_shared {
+    name: "libshim_cezanne_softomx_mapper",
+    vendor: true,
+    compile_multilib: "32",
+    srcs: ["softomx_mapper.cpp"],
+    shared_libs: ["libgrallocusage", "libui", "libutils"],
+}
+
+cc_library_shared {
+    name: "libshim_cezanne_cbs",
+    vendor: true,
+    compile_multilib: "both",
+    srcs: ["cbs_init.c"],
+    shared_libs: ["libcrypto"],
+    stl: "none",
 }

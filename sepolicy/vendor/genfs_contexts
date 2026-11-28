@@ -16,9 +16,6 @@ genfscon sysfs /devices/platform/pd_adapter/Charging_Adapter/pd_adapter         
 
 # Graphics
 genfscon sysfs /devices/platform/13000000.mali                                                            u:object_r:sysfs_gpu:s0
-genfscon sysfs /devices/platform/13000000.mali/dma_buf_gpu_mem                                            u:object_r:sysfs_gpu:s0
-genfscon sysfs /devices/platform/13000000.mali/kprcs                                                      u:object_r:sysfs_gpu:s0
-genfscon sysfs /devices/platform/13000000.mali/total_gpu_mem                                              u:object_r:sysfs_gpu:s0
 genfscon sysfs /devices/platform/14116000.dispsys_config/drm/card0/card0-DSI-1/fod_ui_ready               u:object_r:vendor_sysfs_graphics:s0
 genfscon sysfs /devices/platform/14116000.dispsys_config/drm/card0/card0-DSI-1/brightness_clone           u:object_r:vendor_sysfs_graphics:s0
 genfscon sysfs /devices/platform/14116000.dispsys_config/drm/card0/card0-DSI-1/doze_brightness            u:object_r:vendor_sysfs_graphics:s0
@@ -63,5 +60,4 @@ genfscon sysfs /devices/platform/11f01000.i2c6/i2c-6/6-0028/wakeup/wakeup       
 genfscon sysfs /devices/platform/11cb1000.i2c9/i2c-9/9-0066/wakeup/wakeup                                 u:object_r:sysfs_wakeup:s0
 
 # Performance
-genfscon proc /sys/vm/dirty_writeback_centisecs      										u:object_r:proc_vm_dirty:s0
 genfscon proc /sys/kernel/sched_stune_task_threshold 										u:object_r:proc_sched_stune:s0

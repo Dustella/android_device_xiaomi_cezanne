@@ -25,6 +25,16 @@ PRODUCT_MANUFACTURER := Xiaomi
 
 PRODUCT_CHARACTERISTICS := nosdcard
 
+ifeq ($(TARGET_BUILD_VARIANT),userdebug)
+# Init loads the saved USB configuration over this default once /data is available.
+PRODUCT_SYSTEM_PROPERTIES += \
+    ro.adb.usb_only=1 \
+    persist.sys.usb.config=adb
+endif
+
+# The port targets FCM 5. Its matrix is based on MIUI V12.5.11.0.RJNCNXM.
+PRODUCT_PACKAGES += cezanne_framework_compatibility_matrix.5.xml
+
 TARGET_BOOT_ANIMATION_RES := 1080
 TARGET_INCLUDE_LIVE_WALLPAPERS := true
 TARGET_SUPPORTS_QUICK_TAP := true
@@ -32,6 +42,7 @@ TARGET_SUPPORTS_QUICK_TAP := true
 PRODUCT_GMS_CLIENTID_BASE := android-xiaomi
 
 PRODUCT_BUILD_PROP_OVERRIDES += \
-    PRIVATE_BUILD_DESC="cezanne-user 11 RP1A.200720.011 V12.5.11.0.RJNCNXM release-keys"
+    DeviceProduct=cezanne \
+    BuildDesc="cezanne-user 11 RP1A.200720.011 V12.5.11.0.RJNCNXM release-keys"
 
 BUILD_FINGERPRINT := Redmi/cezanne/cezanne:11/RP1A.200720.011/V12.5.11.0.RJNCNXM:user/release-keys

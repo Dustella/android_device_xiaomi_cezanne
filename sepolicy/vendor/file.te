@@ -1,5 +1,6 @@
 # Camera
 type camera_persist_file, file_type;
+type vendor_camera_data_file, file_type, data_file_type;
 
 # Fingerprint
 type vendor_fingerprint_data_file, data_file_type, file_type;
@@ -32,5 +33,4 @@ type pps_socket, file_type;
 type sysfs_touchpanel, sysfs_type, fs_type;
 
 # Performance
-type proc_vm_dirty, fs_type, proc_type;
 type proc_sched_stune, fs_type, proc_type;

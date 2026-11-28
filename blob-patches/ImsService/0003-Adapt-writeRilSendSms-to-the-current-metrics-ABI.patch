@@ -1,0 +1,50 @@
+TelephonyMetrics.writeRilSendSms() gained a long message ID. The
+telephony-common-stub DEX added by prebuilts/Android.bp provides it; pass 0.
+
+diff --git a/smali/com/mediatek/ims/ril/ImsRILAdapter.smali b/smali/com/mediatek/ims/ril/ImsRILAdapter.smali
+--- a/smali/com/mediatek/ims/ril/ImsRILAdapter.smali
++++ b/smali/com/mediatek/ims/ril/ImsRILAdapter.smali
+@@ -5479,6 +5479,32 @@
+     return-void
+ .end method
+ 
++.method private writeRilSendSms(IIII)V
++    .locals 9
++    .param p1, "i1"    # I
++    .param p2, "i2"    # I
++    .param p3, "i3"    # I
++    .param p4, "i4"    # I
++
++    move-object/from16 v1, p0
++
++    iget-object v3, v1, Lcom/mediatek/ims/ril/ImsRILAdapter;->mMetrics:Lcom/android/internal/telephony/metrics/TelephonyMetrics;
++
++    move/from16 v4, p1
++
++    move/from16 v5, p2
++
++    move/from16 v6, p3
++
++    move/from16 v7, p4
++
++    const-wide/16 v8, 0x0
++
++    invoke-virtual/range {v3 .. v9}, Lcom/android/internal/telephony/metrics/TelephonyMetrics;->writeRilSendSms(IIIIJ)V
++
++    return-void
++.end method
++
+ 
+ # virtual methods
+ .method public accept()V
+@@ -11602,7 +11628,9 @@
+ 
+     .line 3741
+     :goto_1
+-    invoke-virtual {v9, v14, v15, v10, v11}, Lcom/android/internal/telephony/metrics/TelephonyMetrics;->writeRilSendSms(IIII)V
++    move-object/from16 v1, p0
++
++    invoke-direct {v1, v14, v15, v10, v11}, Lcom/mediatek/ims/ril/ImsRILAdapter;->writeRilSendSms(IIII)V
+     :try_end_0
+     .catch Landroid/os/RemoteException; {:try_start_0 .. :try_end_0} :catch_0
+     .catch Ljava/lang/RuntimeException; {:try_start_0 .. :try_end_0} :catch_0

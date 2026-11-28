@@ -1,0 +1,2 @@
+# MT6885 gralloc mapper and OMX open legacy ION in their client processes.
+allow { hal_graphics_allocator_client platform_app priv_app system_app } ion_device:chr_file { getattr open read ioctl };
