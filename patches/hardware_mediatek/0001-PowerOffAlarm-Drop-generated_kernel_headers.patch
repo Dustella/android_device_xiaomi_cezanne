@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dustella <fdnoaivj@outlook.com>
+Date: Sat, 28 Nov 2026 12:27:15 +0800
+Subject: [PATCH] PowerOffAlarm: Drop generated_kernel_headers
+
+The JNI library does not include kernel headers, and devices that build
+a prebuilt-free kernel without generated headers fail to resolve the
+module.
+---
+ packages/PowerOffAlarm/Android.bp | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/packages/PowerOffAlarm/Android.bp b/packages/PowerOffAlarm/Android.bp
+index ffb9fb2606824f35b2a3a03c3af16e95893e15de..dc92d32dc095882c49372a14dc8af9dac39f9ab3 100644
+--- a/packages/PowerOffAlarm/Android.bp
++++ b/packages/PowerOffAlarm/Android.bp
+@@ -38,7 +38,6 @@ cc_library {
+     header_libs: [
+         "jni_headers",
+         "libbase_headers",
+-        "generated_kernel_headers",
+     ],
+     shared_libs: [
+         "liblog",
+-- 
+2.43.0
+

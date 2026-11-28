@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dustella <fdnoaivj@outlook.com>
+Date: Sat, 28 Nov 2026 12:27:15 +0800
+Subject: [PATCH] extract_utils: Keep the stem of framework jar packages
+
+A jar extracted with a module suffix kept the suffixed module name as
+its installed file name. Set the stem so the jar keeps its original
+path.
+---
+ extract_utils/makefiles.py | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/extract_utils/makefiles.py b/extract_utils/makefiles.py
+index 11225f01096970143d3b3f6ea7e0f3bebf8683cf..bf8d5d07bd63b0c874f715c77908cebeea7a5af7 100644
+--- a/extract_utils/makefiles.py
++++ b/extract_utils/makefiles.py
+@@ -481,11 +481,12 @@ def write_app_package(file: File, builder: FileBpBuilder):
+ 
+ 
+ def write_framework_package(file: File, builder: FileBpBuilder):
+-    _, package_name = file_stem_package_name(file)
++    stem, package_name = file_stem_package_name(file, can_have_stem=True)
+ 
+     (
+         builder.set_rule_name('dex_import')
+         .name(package_name)
++        .stem(stem)
+         .owner()
+         .jars()
+         .specific()
+-- 
+2.43.0
+

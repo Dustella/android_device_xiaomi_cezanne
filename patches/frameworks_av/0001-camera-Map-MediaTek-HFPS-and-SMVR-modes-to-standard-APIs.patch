@@ -1,0 +1,362 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dustella <fdnoaivj@outlook.com>
+Date: Sat, 28 Nov 2026 12:27:15 +0800
+Subject: [PATCH] camera: Map MediaTek HFPS and SMVR modes to standard APIs
+
+MediaTek camera HALs only enter their high frame rate modes through the
+vendor hfpsMode and smvrMode session parameters, and leave those rates
+out of the standard AE target FPS ranges and high speed video
+configurations. Advertise the vendor rates through the standard
+characteristics, make the AE target FPS range a session key, and
+translate a matching session FPS range into the vendor session
+parameter when configuring streams. Devices without these vendor tags
+are unaffected.
+---
+ .../common/CameraProviderManager.cpp          | 128 ++++++++++++++++++
+ .../common/CameraProviderManager.h            |   2 +
+ .../common/aidl/AidlProviderInfo.cpp          |  10 ++
+ .../common/hidl/HidlProviderInfo.cpp          |  10 ++
+ .../device3/Camera3Device.cpp                 |  83 +++++++++++-
+ .../libcameraservice/device3/Camera3Device.h  |  16 +++
+ 6 files changed, 247 insertions(+), 2 deletions(-)
+
+diff --git a/services/camera/libcameraservice/common/CameraProviderManager.cpp b/services/camera/libcameraservice/common/CameraProviderManager.cpp
+index cfa8e6d8dfabba2df673459d27ce7b9e2213f47d..db722ef1279dafd7613e6d8c9ec866d6accf5be2 100644
+--- a/services/camera/libcameraservice/common/CameraProviderManager.cpp
++++ b/services/camera/libcameraservice/common/CameraProviderManager.cpp
+@@ -1915,6 +1915,134 @@ status_t CameraProviderManager::ProviderInfo::DeviceInfo3::addAutoframingTags()
+     return res;
+ }
+ 
++// MediaTek HALs reach their high frame rate video mode only through the vendor
++// hfpsMode session parameter and leave that rate out of the standard AE target
++// FPS ranges. Advertise the HFPS rate as a standard range and make the AE target
++// FPS range a session key so Camera3Device can map it to hfpsMode.
++status_t CameraProviderManager::ProviderInfo::DeviceInfo3::addMtkHfpsTags() {
++    sp<ProviderInfo> parentProvider = mParentProvider.promote();
++    if (parentProvider == nullptr || parentProvider->mVendorTagDescriptor == nullptr) {
++        return OK;
++    }
++    const String8 section("com.mediatek.streamingfeature");
++    uint32_t maxResolutionsTag, modeTag;
++    if (parentProvider->mVendorTagDescriptor->lookupTag(String8("availableHfpsMaxResolutions"),
++                    section, &maxResolutionsTag) != OK ||
++            parentProvider->mVendorTagDescriptor->lookupTag(String8("hfpsMode"), section,
++                    &modeTag) != OK) {
++        return OK;
++    }
++
++    auto& c = mCameraCharacteristics;
++    auto maxResolutions = c.find(maxResolutionsTag);
++    if (maxResolutions.count != 3 || maxResolutions.type != TYPE_INT32) {
++        return OK;
++    }
++    int32_t hfpsRate = maxResolutions.data.i32[2];
++    if (hfpsRate <= 30) {
++        return OK;
++    }
++
++    auto sessionKeys = c.find(ANDROID_REQUEST_AVAILABLE_SESSION_KEYS);
++    std::vector<int32_t> keys(sessionKeys.data.i32, sessionKeys.data.i32 + sessionKeys.count);
++    if (std::find(keys.begin(), keys.end(), static_cast<int32_t>(modeTag)) == keys.end()) {
++        return OK;
++    }
++
++    auto ranges = c.find(ANDROID_CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
++    std::vector<int32_t> fpsRanges(ranges.data.i32, ranges.data.i32 + ranges.count);
++    bool hasRange = false;
++    for (size_t i = 0; i + 1 < fpsRanges.size(); i += 2) {
++        hasRange |= fpsRanges[i] == hfpsRate && fpsRanges[i + 1] == hfpsRate;
++    }
++    if (!hasRange) {
++        fpsRanges.push_back(hfpsRate);
++        fpsRanges.push_back(hfpsRate);
++        status_t res = c.update(ANDROID_CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES, fpsRanges.data(),
++                fpsRanges.size());
++        if (res != OK) return res;
++    }
++
++    if (std::find(keys.begin(), keys.end(), ANDROID_CONTROL_AE_TARGET_FPS_RANGE) == keys.end()) {
++        keys.push_back(ANDROID_CONTROL_AE_TARGET_FPS_RANGE);
++        return c.update(ANDROID_REQUEST_AVAILABLE_SESSION_KEYS, keys.data(), keys.size());
++    }
++    return OK;
++}
++
++// MediaTek HALs list high speed video configurations on cameras that omit the
++// CONSTRAINED_HIGH_SPEED_VIDEO capability, and expose rates above 120fps only
++// through the vendor smvrMode session parameter. Declare the capability where
++// configurations exist, publish the vendor SMVR modes as standard high speed
++// configurations, and make the AE target FPS range a session key so
++// Camera3Device can map it to smvrMode.
++status_t CameraProviderManager::ProviderInfo::DeviceInfo3::addMtkSmvrTags() {
++    auto& c = mCameraCharacteristics;
++    auto highSpeed = c.find(ANDROID_CONTROL_AVAILABLE_HIGH_SPEED_VIDEO_CONFIGURATIONS);
++    if (highSpeed.count == 0 || highSpeed.count % 5 != 0) {
++        return OK;
++    }
++    std::vector<int32_t> configs(highSpeed.data.i32, highSpeed.data.i32 + highSpeed.count);
++
++    auto capsEntry = c.find(ANDROID_REQUEST_AVAILABLE_CAPABILITIES);
++    std::vector<uint8_t> caps(capsEntry.data.u8, capsEntry.data.u8 + capsEntry.count);
++    if (std::find(caps.begin(), caps.end(),
++            ANDROID_REQUEST_AVAILABLE_CAPABILITIES_CONSTRAINED_HIGH_SPEED_VIDEO) == caps.end()) {
++        caps.push_back(ANDROID_REQUEST_AVAILABLE_CAPABILITIES_CONSTRAINED_HIGH_SPEED_VIDEO);
++        status_t res = c.update(ANDROID_REQUEST_AVAILABLE_CAPABILITIES, caps.data(), caps.size());
++        if (res != OK) return res;
++    }
++
++    sp<ProviderInfo> parentProvider = mParentProvider.promote();
++    uint32_t availableModesTag, modeTag;
++    if (parentProvider == nullptr || parentProvider->mVendorTagDescriptor == nullptr ||
++            parentProvider->mVendorTagDescriptor->lookupTag(String8("availableSmvrModes"),
++                    String8("com.mediatek.smvrfeature"), &availableModesTag) != OK ||
++            parentProvider->mVendorTagDescriptor->lookupTag(String8("smvrMode"),
++                    String8("com.mediatek.smvrfeature"), &modeTag) != OK) {
++        return OK;
++    }
++    auto sessionKeys = c.find(ANDROID_REQUEST_AVAILABLE_SESSION_KEYS);
++    std::vector<int32_t> keys(sessionKeys.data.i32, sessionKeys.data.i32 + sessionKeys.count);
++    if (std::find(keys.begin(), keys.end(), static_cast<int32_t>(modeTag)) == keys.end()) {
++        return OK;
++    }
++
++    // availableSmvrModes entries are (width, height, fps, batch size).
++    auto modes = c.find(availableModesTag);
++    if (modes.type != TYPE_INT32 || modes.count % 4 != 0) {
++        return OK;
++    }
++    bool added = false;
++    for (size_t i = 0; i < modes.count; i += 4) {
++        int32_t width = modes.data.i32[i], height = modes.data.i32[i + 1];
++        int32_t fps = modes.data.i32[i + 2];
++        // The framework batches fps / 30 requests; only rates that batch evenly fit.
++        if (fps <= 120 || fps % 30 != 0) continue;
++        bool sizeListed = false, present = false;
++        for (size_t j = 0; j < configs.size(); j += 5) {
++            if (configs[j] != width || configs[j + 1] != height) continue;
++            sizeListed = true;
++            present |= configs[j + 2] == fps && configs[j + 3] == fps;
++        }
++        // Only extend sizes the HAL already supports for high speed streaming.
++        if (!sizeListed || present) continue;
++        configs.insert(configs.end(), {width, height, fps, fps, fps / 30});
++        added = true;
++    }
++    if (!added) {
++        return OK;
++    }
++    status_t res = c.update(ANDROID_CONTROL_AVAILABLE_HIGH_SPEED_VIDEO_CONFIGURATIONS,
++            configs.data(), configs.size());
++    if (res != OK) return res;
++    if (std::find(keys.begin(), keys.end(), ANDROID_CONTROL_AE_TARGET_FPS_RANGE) == keys.end()) {
++        keys.push_back(ANDROID_CONTROL_AE_TARGET_FPS_RANGE);
++        return c.update(ANDROID_REQUEST_AVAILABLE_SESSION_KEYS, keys.data(), keys.size());
++    }
++    return OK;
++}
++
+ status_t CameraProviderManager::ProviderInfo::DeviceInfo3::addAePriorityModeTags() {
+     status_t res = OK;
+     auto& c = mCameraCharacteristics;
+diff --git a/services/camera/libcameraservice/common/CameraProviderManager.h b/services/camera/libcameraservice/common/CameraProviderManager.h
+index 6af6c6fe269da3770a759c0870c474e6853c9912..73c508eaaae19353f39da722b2a0a07d186a8590 100644
+--- a/services/camera/libcameraservice/common/CameraProviderManager.h
++++ b/services/camera/libcameraservice/common/CameraProviderManager.h
+@@ -806,6 +806,8 @@ private:
+             status_t addReadoutTimestampTag(bool readoutTimestampSupported = true);
+             status_t addColorCorrectionAvailableModesTag(CameraMetadata& ch);
+             status_t addAePriorityModeTags();
++            status_t addMtkHfpsTags();
++            status_t addMtkSmvrTags();
+             status_t addSessionConfigQueryVersionTag();
+             status_t addSharedSessionConfigurationTags(const std::string &cameraId);
+             status_t addDeviceTypeTag(CameraMetadata& c);
+diff --git a/services/camera/libcameraservice/common/aidl/AidlProviderInfo.cpp b/services/camera/libcameraservice/common/aidl/AidlProviderInfo.cpp
+index 4c19ccf20e167fbcebc255dc113ec21b9480cfa0..c7bd24025dd35494ab436831dc7c5a871096bf7a 100644
+--- a/services/camera/libcameraservice/common/aidl/AidlProviderInfo.cpp
++++ b/services/camera/libcameraservice/common/aidl/AidlProviderInfo.cpp
+@@ -651,6 +651,16 @@ AidlProviderInfo::AidlDeviceInfo3::AidlDeviceInfo3(
+         ALOGE("%s: Unable to add default AUTOFRAMING tags: %s (%d)", __FUNCTION__,
+                 strerror(-res), res);
+     }
++    res = addMtkHfpsTags();
++    if (OK != res) {
++        ALOGE("%s: Unable to add MediaTek HFPS tags: %s (%d)", __FUNCTION__,
++                strerror(-res), res);
++    }
++    res = addMtkSmvrTags();
++    if (OK != res) {
++        ALOGE("%s: Unable to add MediaTek SMVR tags: %s (%d)", __FUNCTION__,
++                strerror(-res), res);
++    }
+     res = addPreCorrectionActiveArraySize();
+     if (OK != res) {
+         ALOGE("%s: Unable to add PRE_CORRECTION_ACTIVE_ARRAY_SIZE: %s (%d)", __FUNCTION__,
+diff --git a/services/camera/libcameraservice/common/hidl/HidlProviderInfo.cpp b/services/camera/libcameraservice/common/hidl/HidlProviderInfo.cpp
+index 790c580154a583430f648e3a0d37f0acbc1a1b88..a08d6c38745be1e35073d7a44f3c8dd5abed77dc 100644
+--- a/services/camera/libcameraservice/common/hidl/HidlProviderInfo.cpp
++++ b/services/camera/libcameraservice/common/hidl/HidlProviderInfo.cpp
+@@ -664,6 +664,16 @@ HidlProviderInfo::HidlDeviceInfo3::HidlDeviceInfo3(
+         ALOGE("%s: Unable to add default AUTOFRAMING tags: %s (%d)", __FUNCTION__,
+                 strerror(-res), res);
+     }
++    res = addMtkHfpsTags();
++    if (OK != res) {
++        ALOGE("%s: Unable to add MediaTek HFPS tags: %s (%d)", __FUNCTION__,
++                strerror(-res), res);
++    }
++    res = addMtkSmvrTags();
++    if (OK != res) {
++        ALOGE("%s: Unable to add MediaTek SMVR tags: %s (%d)", __FUNCTION__,
++                strerror(-res), res);
++    }
+     res = addPreCorrectionActiveArraySize();
+     if (OK != res) {
+         ALOGE("%s: Unable to add PRE_CORRECTION_ACTIVE_ARRAY_SIZE: %s (%d)", __FUNCTION__,
+diff --git a/services/camera/libcameraservice/device3/Camera3Device.cpp b/services/camera/libcameraservice/device3/Camera3Device.cpp
+index ca159874fb960c7254e3a31d222f2bf7ff9c2ea7..d710550e913c1728c2b899c68e003a07fc4c82c5 100644
+--- a/services/camera/libcameraservice/device3/Camera3Device.cpp
++++ b/services/camera/libcameraservice/device3/Camera3Device.cpp
+@@ -185,6 +185,7 @@ status_t Camera3Device::initializeCommonLocked(sp<CameraProviderManager> manager
+     if (sessionKeysEntry.count > 0) {
+         sessionParamKeys.insertArrayAt(sessionKeysEntry.data.i32, 0, sessionKeysEntry.count);
+     }
++    initMtkHfps();
+ 
+     camera_metadata_entry_t availableTestPatternModes = mDeviceInfo.find(
+             ANDROID_SENSOR_AVAILABLE_TEST_PATTERN_MODES);
+@@ -1506,6 +1507,76 @@ status_t Camera3Device::filterParamsAndConfigureLocked(const CameraMetadata& par
+     return configureStreamsLocked(operatingMode, filteredParams);
+ }
+ 
++void Camera3Device::initMtkHfps() {
++    sp<VendorTagDescriptorCache> vtCache = VendorTagDescriptorCache::getGlobalVendorTagCache();
++    sp<VendorTagDescriptor> vTags;
++    if (vtCache == nullptr || vtCache->getVendorTagDescriptor(mVendorTagId, &vTags) != OK) {
++        return;
++    }
++    uint32_t smvrModesTag, smvrModeTag;
++    if (CameraMetadata::getTagFromName("com.mediatek.smvrfeature.availableSmvrModes",
++                vTags.get(), &smvrModesTag) == OK &&
++            CameraMetadata::getTagFromName("com.mediatek.smvrfeature.smvrMode", vTags.get(),
++                    &smvrModeTag) == OK) {
++        camera_metadata_entry_t modes = mDeviceInfo.find(smvrModesTag);
++        if (modes.type == TYPE_INT32 && modes.count > 0 && modes.count % 4 == 0) {
++            mMtkSmvrModeTag = smvrModeTag;
++            mMtkSmvrModes.assign(modes.data.i32, modes.data.i32 + modes.count);
++        }
++    }
++
++    uint32_t maxResolutionsTag, modeTag;
++    if (CameraMetadata::getTagFromName(
++                "com.mediatek.streamingfeature.availableHfpsMaxResolutions", vTags.get(),
++                &maxResolutionsTag) != OK ||
++            CameraMetadata::getTagFromName("com.mediatek.streamingfeature.hfpsMode",
++                    vTags.get(), &modeTag) != OK) {
++        return;
++    }
++    camera_metadata_entry_t maxResolutions = mDeviceInfo.find(maxResolutionsTag);
++    if (maxResolutions.count != 3 || maxResolutions.type != TYPE_INT32 ||
++            maxResolutions.data.i32[2] <= 30) {
++        return;
++    }
++    mMtkHfpsModeTag = modeTag;
++    mMtkHfpsRate = maxResolutions.data.i32[2];
++}
++
++bool Camera3Device::requestsMtkHfps(const CameraMetadata& sessionParams) const {
++    if (mMtkHfpsModeTag == 0) {
++        return false;
++    }
++    camera_metadata_ro_entry_t fpsRange = sessionParams.find(ANDROID_CONTROL_AE_TARGET_FPS_RANGE);
++    return fpsRange.count == 2 && fpsRange.data.i32[1] >= mMtkHfpsRate;
++}
++
++CameraMetadata Camera3Device::halSessionParams(const CameraMetadata& sessionParams,
++        int operatingMode) const {
++    CameraMetadata halParams(sessionParams);
++    if (operatingMode == CAMERA_STREAM_CONFIGURATION_CONSTRAINED_HIGH_SPEED_MODE) {
++        camera_metadata_ro_entry_t fpsRange =
++                sessionParams.find(ANDROID_CONTROL_AE_TARGET_FPS_RANGE);
++        if (mMtkSmvrModeTag == 0 || fpsRange.count != 2 || fpsRange.data.i32[1] <= 120 ||
++                sessionParams.exists(mMtkSmvrModeTag)) {
++            return halParams;
++        }
++        int32_t fps = fpsRange.data.i32[1];
++        for (size_t i = 0; i + 3 < mMtkSmvrModes.size(); i += 4) {
++            if (mMtkSmvrModes[i + 2] == fps) {
++                int32_t smvrMode[2] = {fps, mMtkSmvrModes[i + 3]};
++                halParams.update(mMtkSmvrModeTag, smvrMode, 2);
++                break;
++            }
++        }
++        return halParams;
++    }
++    if (requestsMtkHfps(sessionParams) && !sessionParams.exists(mMtkHfpsModeTag)) {
++        int32_t hfpsMode = 1;
++        halParams.update(mMtkHfpsModeTag, &hfpsMode, 1);
++    }
++    return halParams;
++}
++
+ status_t Camera3Device::getInputSurface(sp<Surface> *surface) {
+     ATRACE_CALL();
+     Mutex::Autolock il(mInterfaceLock);
+@@ -2739,9 +2810,10 @@ status_t Camera3Device::configureStreamsLocked(int operatingMode,
+     // is not enabled but the HAL supports session specific hal buffer manager).
+ 
+     int64_t logId = mCameraServiceProxyWrapper->getCurrentLogIdForCamera(mId);
+-    const camera_metadata_t *sessionBuffer = sessionParams.getAndLock();
++    const CameraMetadata halParams = halSessionParams(sessionParams, operatingMode);
++    const camera_metadata_t *sessionBuffer = halParams.getAndLock();
+     res = mInterface->configureStreams(sessionBuffer, &config, bufferSizes, logId);
+-    sessionParams.unlock(sessionBuffer);
++    halParams.unlock(sessionBuffer);
+ 
+     if (res == BAD_VALUE) {
+         // HAL rejected this set of streams as unsupported, clean up config
+@@ -3922,6 +3994,13 @@ bool Camera3Device::RequestThread::updateSessionParameters(const CameraMetadata&
+     if (updatesDetected) {
+         reconfigureRequired = mInterface->isReconfigurationRequired(mLatestSessionParams,
+                 updatedParams);
++        // The HAL does not see the hfpsMode derived from the AE target FPS range.
++        sp<Camera3Device> parent = mParent.promote();
++        if (!reconfigureRequired && parent != nullptr &&
++                parent->requestsMtkHfps(mLatestSessionParams) !=
++                        parent->requestsMtkHfps(updatedParams)) {
++            reconfigureRequired = true;
++        }
+         mLatestSessionParams = updatedParams;
+     } else {
+         reconfigureRequired = false;
+diff --git a/services/camera/libcameraservice/device3/Camera3Device.h b/services/camera/libcameraservice/device3/Camera3Device.h
+index dcc1280d930962453593f06d25ebc14e546ad5c8..9119c06e9abafec4ded5eebea5d8d28e1da48ece 100644
+--- a/services/camera/libcameraservice/device3/Camera3Device.h
++++ b/services/camera/libcameraservice/device3/Camera3Device.h
+@@ -1540,6 +1540,22 @@ class Camera3Device :
+ 
+     metadata_vendor_id_t mVendorTagId;
+ 
++    // MediaTek HFPS: vendor session tag and the frame rate it enables. The tag is
++    // zero when the device does not advertise HFPS.
++    uint32_t mMtkHfpsModeTag = 0;
++    int32_t mMtkHfpsRate = 0;
++    void initMtkHfps();
++    // Whether the session parameters request the HFPS frame rate.
++    bool requestsMtkHfps(const CameraMetadata& sessionParams) const;
++    // MediaTek SMVR: vendor session tag and its (width, height, fps, batch) modes.
++    uint32_t mMtkSmvrModeTag = 0;
++    std::vector<int32_t> mMtkSmvrModes;
++    // Session parameters as sent to the HAL: hfpsMode set when the AE target FPS
++    // range requests the HFPS rate, and smvrMode set when a constrained high
++    // speed session requests an SMVR rate, unless the client set them itself.
++    CameraMetadata halSessionParams(const CameraMetadata& sessionParams,
++            int operatingMode) const;
++
+     // Cached last requested template id
+     int mLastTemplateId;
+ 
+-- 
+2.43.0
+

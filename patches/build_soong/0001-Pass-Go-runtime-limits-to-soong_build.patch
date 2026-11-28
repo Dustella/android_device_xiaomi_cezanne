@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dustella <fdnoaivj@outlook.com>
+Date: Sat, 28 Nov 2026 12:27:15 +0800
+Subject: [PATCH] Pass Go runtime limits to soong_build
+
+Optional for memory-limited build hosts: forward GOGC, GOMEMLIMIT and
+GOMAXPROCS from the build environment to soong_build.
+---
+ ui/build/soong.go | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/ui/build/soong.go b/ui/build/soong.go
+index 4521b4abef559c568e568dc6c113d385339d14fd..e49559a26aec3f1cf5a4f95674f6b6d27209ad7c 100644
+--- a/ui/build/soong.go
++++ b/ui/build/soong.go
+@@ -215,6 +215,11 @@ func (pb PrimaryBuilderFactory) primaryBuilderInvocation(config Config) bootstra
+ 
+ 	commonArgs = append(commonArgs, "-l", filepath.Join(pb.config.FileListDir(), "Android.bp.list"))
+ 	invocationEnv := make(map[string]string)
++	for _, name := range []string{"GOGC", "GOMEMLIMIT", "GOMAXPROCS"} {
++		if value, ok := config.Environment().Get(name); ok && value != "" {
++			invocationEnv[name] = value
++		}
++	}
+ 	if pb.debugPort != "" {
+ 		//debug mode
+ 		commonArgs = append(commonArgs, "--delve_listen", pb.debugPort,
+-- 
+2.43.0
+

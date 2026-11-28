@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dustella <fdnoaivj@outlook.com>
+Date: Sat, 28 Nov 2026 12:27:15 +0800
+Subject: [PATCH] fingerprint: Ignore vendor pre-capture codes in UDFPS enroll overlay
+
+The UDFPS overlay only receives acquiredInfo and treats
+FINGERPRINT_ACQUIRED_VENDOR as a completed capture. Some HALs send
+vendor acquired codes before the capture, which advances the enrollment
+animation early. Add config_udfps_enroll_pre_capture_vendor_codes;
+matching vendor codes are not forwarded to the overlay. The default is
+empty.
+---
+ core/res/res/values/config.xml                      |  3 +++
+ core/res/res/values/symbols.xml                     |  1 +
+ .../fingerprint/aidl/FingerprintEnrollClient.java   | 13 +++++++++++--
+ 3 files changed, 15 insertions(+), 2 deletions(-)
+
+diff --git a/core/res/res/values/config.xml b/core/res/res/values/config.xml
+index a19202ff1683b2a5a3db8935ef41f9c003be0c36..5e33257997ba8ee5fec94cdb4b4f62c0e602b411 100644
+--- a/core/res/res/values/config.xml
++++ b/core/res/res/values/config.xml
+@@ -6160,6 +6160,9 @@
+     <!--If true, allows the device to load udfps components on older HIDL implementations -->
+     <bool name="allow_test_udfps" translatable="false" >false</bool>
+ 
++    <!-- Vendor acquired codes sent before capture during UDFPS enrollment. -->
++    <integer-array name="config_udfps_enroll_pre_capture_vendor_codes" translatable="false" />
++
+     <!-- The properties of a UDFPS sensor in pixels, in the order listed below: -->
+     <integer-array name="config_udfps_sensor_props" translatable="false" >
+       <!--
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+index f20a2b6a0e74fe8155c33d73ff446a4c47273f80..fd28a6c26f073fc2ca071f39bf90027f29e17128 100644
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -2985,6 +2985,7 @@
+   <java-symbol type="string" name="config_biometric_prompt_ui_package" />
+   <java-symbol type="array" name="config_biometric_sensors" />
+   <java-symbol type="bool" name="allow_test_udfps" />
++  <java-symbol type="array" name="config_udfps_enroll_pre_capture_vendor_codes" />
+   <java-symbol type="array" name="config_udfps_sensor_props" />
+   <java-symbol type="array" name="config_udfps_touch_detection_options" />
+   <java-symbol type="integer" name="config_selected_udfps_touch_detection" />
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintEnrollClient.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintEnrollClient.java
+index 776435d5abc892f0981c536177a777650c71f862..660848b964c301a208f98924a5375bd70acefaf4 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintEnrollClient.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintEnrollClient.java
+@@ -49,6 +49,8 @@ import android.os.RemoteException;
+ import android.util.Slog;
+ import android.view.accessibility.AccessibilityManager;
+ 
++import com.android.internal.R;
++import com.android.internal.util.ArrayUtils;
+ import com.android.server.biometrics.HardwareAuthTokenUtils;
+ import com.android.server.biometrics.log.BiometricContext;
+ import com.android.server.biometrics.log.BiometricLogger;
+@@ -81,6 +83,7 @@ public class FingerprintEnrollClient extends EnrollClient<AidlSession> implement
+     private final @FingerprintManager.EnrollReason int mEnrollReason;
+     @NonNull private final AuthenticationStateListeners mAuthenticationStateListeners;
+     @Nullable private ICancellationSignal mCancellationSignal;
++    private final int[] mPreCaptureVendorCodes;
+     private final int mMaxTemplatesPerUser;
+     private boolean mIsPointerDown;
+ 
+@@ -117,6 +120,8 @@ public class FingerprintEnrollClient extends EnrollClient<AidlSession> implement
+         mSensorOverlays = new SensorOverlays(udfpsOverlayController);
+         mAuthenticationStateListeners = authenticationStateListeners;
+ 
++        mPreCaptureVendorCodes = context.getResources().getIntArray(
++                R.array.config_udfps_enroll_pre_capture_vendor_codes);
+         mMaxTemplatesPerUser = maxTemplatesPerUser;
+ 
+         mALSProbeCallback = getLogger().getAmbientLightProbe(true /* startWithClient */);
+@@ -189,8 +194,12 @@ public class FingerprintEnrollClient extends EnrollClient<AidlSession> implement
+             if (acquiredGood && mShouldVibrate) {
+                 vibrateSuccess();
+             }
+-            mSensorOverlays.ifUdfps(
+-                    controller -> controller.onAcquired(getSensorId(), acquiredInfo));
++            // The overlay receives only acquiredInfo and treats VENDOR as capture complete.
++            if (acquiredInfo != FINGERPRINT_ACQUIRED_VENDOR
++                    || !ArrayUtils.contains(mPreCaptureVendorCodes, vendorCode)) {
++                mSensorOverlays.ifUdfps(
++                        controller -> controller.onAcquired(getSensorId(), acquiredInfo));
++            }
+         }
+ 
+         mSensorOverlays.ifUdfps(controller -> {
+-- 
+2.43.0
+

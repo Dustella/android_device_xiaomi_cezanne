@@ -1,0 +1,143 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dustella <fdnoaivj@outlook.com>
+Date: Sat, 28 Nov 2026 12:27:15 +0800
+Subject: [PATCH] init: Add optional boot rescue hooks
+
+Let a device link a static library through the libinit boot_rescue_lib
+soong config variable. init then calls vendor_boot_checkpoint() after
+the second stage SELinux setup, vendor_boot_completed() when
+sys.boot_completed becomes 1, and lets vendor_boot_failure_target()
+choose the target of reboot_on_failure shutdowns. Without the variable,
+behavior is unchanged.
+---
+ init/Android.bp    |  8 ++++++++
+ init/init.cpp      |  7 +++++++
+ init/service.cpp   | 15 ++++++++++++---
+ init/vendor_init.h |  6 ++++++
+ 4 files changed, 33 insertions(+), 3 deletions(-)
+
+diff --git a/init/Android.bp b/init/Android.bp
+index 703542f342cfe18e6e4cc26f6856cd1b091e6851..f87830a6461718a8165822866dddee44ebfe1284 100644
+--- a/init/Android.bp
++++ b/init/Android.bp
+@@ -278,6 +278,14 @@ cc_defaults {
+ cc_library_static {
+     name: "libinit",
+     defaults: ["libinit_defaults"],
++    whole_static_libs: select(soong_config_variable("libinit", "boot_rescue_lib"), {
++        any @ lib: [lib],
++        default: [],
++    }),
++    cflags: select(soong_config_variable("libinit", "boot_rescue_lib"), {
++        any @ lib: ["-DINIT_HAS_BOOT_RESCUE"],
++        default: [],
++    }),
+ }
+ 
+ cc_library_static {
+diff --git a/init/init.cpp b/init/init.cpp
+index aec2688fc8387d1166be7e6a6e24e4a536337c03..fe3cc28570c26e2b0483b549eb01b821e187db07 100644
+--- a/init/init.cpp
++++ b/init/init.cpp
+@@ -95,6 +95,7 @@
+ #include "system/core/init/property_service.pb.h"
+ #include "tradeinmode.h"
+ #include "util.h"
++#include "vendor_init.h"
+ 
+ #ifndef RECOVERY
+ #include "com_android_apex.h"
+@@ -371,6 +372,9 @@ static void LoadBootScripts(ActionManager& action_manager, ServiceList& service_
+ }
+ 
+ void PropertyChanged(const std::string& name, const std::string& value) {
++#ifdef INIT_HAS_BOOT_RESCUE
++    if (name == "sys.boot_completed" && value == "1") vendor_boot_completed();
++#endif
+     // If the property is sys.powerctl, we bypass the event queue and immediately handle it.
+     // This is to ensure that init will always and immediately shutdown/reboot, regardless of
+     // if there are other pending events to process or if init is waiting on an exec service or
+@@ -1139,6 +1143,9 @@ int SecondStageMain(int argc, char** argv) {
+     // Now set up SELinux for second stage.
+     SelabelInitialize();
+     SelinuxRestoreContext();
++#ifdef INIT_HAS_BOOT_RESCUE
++    vendor_boot_checkpoint();
++#endif
+ 
+     Epoll epoll;
+     if (auto result = epoll.Open(); !result.ok()) {
+diff --git a/init/service.cpp b/init/service.cpp
+index e761285644ece20d726d83439a8492ea9a905612..3244b34428eada2a1ecadb2f68ccd77ca9af8e89 100644
+--- a/init/service.cpp
++++ b/init/service.cpp
+@@ -60,6 +60,7 @@
+ #include "mount_namespace.h"
+ #include "reboot_utils.h"
+ #include "selinux.h"
++#include "vendor_init.h"
+ #else
+ #include "host_init_stubs.h"
+ #endif
+@@ -79,6 +80,14 @@ using android::base::WriteStringToFile;
+ namespace android {
+ namespace init {
+ 
++static void TriggerFailureShutdown(const std::string& target) {
++#ifdef INIT_HAS_BOOT_RESCUE
++    trigger_shutdown(vendor_boot_failure_target(target));
++#else
++    trigger_shutdown(target);
++#endif
++}
++
+ static Result<std::string> ComputeContextFromExecutable(const std::string& service_path) {
+     std::string computed_context;
+ 
+@@ -310,7 +319,7 @@ void Service::Reap(const siginfo_t& siginfo) {
+     if ((siginfo.si_code != CLD_EXITED || siginfo.si_status != 0) && on_failure_reboot_target_) {
+         LOG(ERROR) << "Service " << name_
+                    << " has 'reboot_on_failure' option and failed, shutting down system.";
+-        trigger_shutdown(*on_failure_reboot_target_);
++        TriggerFailureShutdown(*on_failure_reboot_target_);
+     }
+ 
+     if (flags_ & SVC_EXEC) UnSetExec();
+@@ -448,7 +457,7 @@ void Service::DumpState() const {
+ Result<void> Service::ExecStart() {
+     auto reboot_on_failure = make_scope_guard([this] {
+         if (on_failure_reboot_target_) {
+-            trigger_shutdown(*on_failure_reboot_target_);
++            TriggerFailureShutdown(*on_failure_reboot_target_);
+         }
+     });
+ 
+@@ -609,7 +618,7 @@ void Service::RunService(const std::vector<Descriptor>& descriptors,
+ Result<void> Service::Start() {
+     auto reboot_on_failure = make_scope_guard([this] {
+         if (on_failure_reboot_target_) {
+-            trigger_shutdown(*on_failure_reboot_target_);
++            TriggerFailureShutdown(*on_failure_reboot_target_);
+         }
+     });
+ 
+diff --git a/init/vendor_init.h b/init/vendor_init.h
+index 8dc2bbaf7ea09dc2413008d8be453aa32a79e354..953343b743b38ac2f9fdceeb2378d592191c3625 100644
+--- a/init/vendor_init.h
++++ b/init/vendor_init.h
+@@ -29,6 +29,12 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ 
+ #ifndef __INIT_VENDOR__H__
+ #define __INIT_VENDOR__H__
++#include <string>
++
++// Optional device hook for init service reboot_on_failure requests.
++void vendor_boot_checkpoint();
++void vendor_boot_completed();
++std::string vendor_boot_failure_target(const std::string& target);
+ void vendor_load_properties();
+ void vendor_process_bootenv();
+ #endif /* __INIT_VENDOR__H__ */
+-- 
+2.43.0
+

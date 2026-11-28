@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dustella <fdnoaivj@outlook.com>
+Date: Sat, 28 Nov 2026 12:27:15 +0800
+Subject: [PATCH] Allow cezanne libshims to use the exported builtins
+
+libshim_hevce_builtins re-exports compiler-rt ARM EABI helpers that a
+stock MediaTek encoder imports but the legacy libcompiler_rt omits.
+---
+ Android.bp | 5 ++---
+ 1 file changed, 2 insertions(+), 3 deletions(-)
+
+diff --git a/Android.bp b/Android.bp
+index 6737260dc5dc8321d20de99c2f5759d409bbb8e7..7e4b262e3e187a8e35ada067587b890d0e62f40f 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -113,11 +113,10 @@ libclang_rt_prebuilt_library_static {
+         },
+     },
+     stl: "none",
+-    // This exported variant of the builtins library is only intended for use in
+-    // libc.so and libm.so, which exports some builtins symbols for backwards
+-    // compatibility.
++    // Shared libraries exporting builtins for ABI compatibility.
+     visibility: [
+         "//bionic:__subpackages__",
++        "//device/xiaomi/cezanne/libshims:__pkg__",
+         "//frameworks/libs/native_bridge_support/libc:__subpackages__",
+         "//frameworks/libs/native_bridge_support/android_api/libc:__subpackages__",
+     ],
+-- 
+2.43.0
+

@@ -1,0 +1,142 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dustella <fdnoaivj@outlook.com>
+Date: Sat, 28 Nov 2026 12:27:15 +0800
+Subject: [PATCH] ir: aidl: default: Validate the HAL and propagate errors
+
+Fail at startup when the consumerir HAL cannot be opened instead of
+crashing on the first call, close it on destruction, return HAL errors
+to callers, and reject carrier frequencies outside the reported ranges.
+---
+ ir/aidl/default/main.cpp | 86 +++++++++++++++++++++++++---------------
+ 1 file changed, 54 insertions(+), 32 deletions(-)
+
+diff --git a/ir/aidl/default/main.cpp b/ir/aidl/default/main.cpp
+index 92376fc6c33366f954e99707b4dfdc1647778c52..0700643b5742a750410d8d970d70693da651ee5f 100644
+--- a/ir/aidl/default/main.cpp
++++ b/ir/aidl/default/main.cpp
+@@ -21,8 +21,9 @@
+ #include <android/binder_manager.h>
+ #include <android/binder_process.h>
+ #include <hardware/consumerir.h>
+-#include <numeric>
+-
++#include <algorithm>
++#include <cerrno>
++#include <climits>
+ #include <log/log.h>
+ 
+ using ::aidl::android::hardware::ir::ConsumerIrFreqRange;
+@@ -32,6 +33,7 @@ namespace aidl::android::hardware::ir {
+ class ConsumerIr : public BnConsumerIr {
+   public:
+     ConsumerIr();
++    ~ConsumerIr() override;
+   private:
+     ::ndk::ScopedAStatus getCarrierFreqs(std::vector<ConsumerIrFreqRange>* _aidl_return) override;
+     ::ndk::ScopedAStatus transmit(int32_t in_carrierFreqHz,
+@@ -40,52 +42,72 @@ class ConsumerIr : public BnConsumerIr {
+ };
+ 
+ ConsumerIr::ConsumerIr() {
+-    const hw_module_t *hw_module = NULL;
++    const hw_module_t* module = nullptr;
++    CHECK_EQ(0, hw_get_module(CONSUMERIR_HARDWARE_MODULE_ID, &module));
++    CHECK(module != nullptr);
++    CHECK(module->methods != nullptr);
++    CHECK(module->methods->open != nullptr);
++    CHECK_EQ(0, module->methods->open(module, CONSUMERIR_TRANSMITTER,
++                                    reinterpret_cast<hw_device_t**>(&mDevice)));
++    CHECK(mDevice != nullptr);
++    CHECK(mDevice->transmit != nullptr);
++    CHECK(mDevice->get_num_carrier_freqs != nullptr);
++    CHECK(mDevice->get_carrier_freqs != nullptr);
++}
+ 
+-    int ret = hw_get_module(CONSUMERIR_HARDWARE_MODULE_ID, &hw_module);
+-    if (ret != 0) {
+-        ALOGE("hw_get_module %s failed: %d", CONSUMERIR_HARDWARE_MODULE_ID, ret);
+-        return;
+-    }
+-    ret = hw_module->methods->open(hw_module, CONSUMERIR_TRANSMITTER, (hw_device_t **) &mDevice);
+-    if (ret < 0) {
+-        // note - may want to make this a fatal error - otherwise the service will crash when it's used
+-        ALOGE("Can't open consumer IR transmitter, error: %d", ret);
+-        // in case it's modified
+-        mDevice = nullptr;
++ConsumerIr::~ConsumerIr() {
++    if (mDevice && mDevice->common.close) {
++        mDevice->common.close(&mDevice->common);
+     }
+ }
+ 
+ ::ndk::ScopedAStatus ConsumerIr::getCarrierFreqs(std::vector<ConsumerIrFreqRange>* _aidl_return) {
+-    int32_t len = mDevice->get_num_carrier_freqs(mDevice);
+-    if (len < 0) {
+-        (*_aidl_return).clear();
+-        return ::ndk::ScopedAStatus::ok();
++    const int count = mDevice->get_num_carrier_freqs(mDevice);
++    if (count < 0) {
++        return ::ndk::ScopedAStatus::fromServiceSpecificError(count);
+     }
+-
+-    consumerir_freq_range_t *rangeAr = new consumerir_freq_range_t[len];
+-    bool success = (mDevice->get_carrier_freqs(mDevice, len, rangeAr) >= 0);
+-    if (!success) {
+-        (*_aidl_return).clear();
++    if (count == 0) {
++        _aidl_return->clear();
+         return ::ndk::ScopedAStatus::ok();
+     }
+-
+-    (*_aidl_return).resize(len);
+-    for (int32_t i = 0; i < len; i++) {
+-        (*_aidl_return)[i].minHz = static_cast<uint32_t>(rangeAr[i].min);
+-        (*_aidl_return)[i].maxHz = static_cast<uint32_t>(rangeAr[i].max);
++    std::vector<consumerir_freq_range_t> ranges(count);
++    const int filled = mDevice->get_carrier_freqs(mDevice, ranges.size(), ranges.data());
++    if (filled < 0) {
++        return ::ndk::ScopedAStatus::fromServiceSpecificError(filled);
++    }
++    if (filled > count) {
++        return ::ndk::ScopedAStatus::fromServiceSpecificError(-EIO);
++    }
++    _aidl_return->resize(filled);
++    for (int i = 0; i < filled; ++i) {
++        (*_aidl_return)[i].minHz = ranges[i].min;
++        (*_aidl_return)[i].maxHz = ranges[i].max;
+     }
+     return ::ndk::ScopedAStatus::ok();
+ }
+ 
+ ::ndk::ScopedAStatus ConsumerIr::transmit(int32_t in_carrierFreqHz,
+                                           const std::vector<int32_t>& in_pattern) {
+-    if (in_carrierFreqHz > 0) {
+-        mDevice->transmit(mDevice, in_carrierFreqHz, in_pattern.data(), in_pattern.size());
+-        return ::ndk::ScopedAStatus::ok();
+-    } else {
++    if (in_carrierFreqHz <= 0) {
++        return ::ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
++    }
++    if (in_pattern.size() > INT_MAX) {
++        return ::ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
++    }
++    std::vector<ConsumerIrFreqRange> ranges;
++    auto status = getCarrierFreqs(&ranges);
++    if (!status.isOk()) return status;
++    if (std::none_of(ranges.begin(), ranges.end(), [in_carrierFreqHz](const auto& range) {
++            return range.minHz <= in_carrierFreqHz && in_carrierFreqHz <= range.maxHz;
++        })) {
+         return ::ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
+     }
++    const int ret = mDevice->transmit(mDevice, in_carrierFreqHz,
++                                    in_pattern.data(), static_cast<int>(in_pattern.size()));
++    if (ret < 0) {
++        return ::ndk::ScopedAStatus::fromServiceSpecificError(ret);
++    }
++    return ::ndk::ScopedAStatus::ok();
+ }
+ 
+ }  // namespace aidl::android::hardware::ir
+-- 
+2.43.0
+

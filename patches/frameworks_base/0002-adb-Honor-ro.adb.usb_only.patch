@@ -1,0 +1,168 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dustella <fdnoaivj@outlook.com>
+Date: Sat, 28 Nov 2026 12:27:15 +0800
+Subject: [PATCH] adb: Honor ro.adb.usb_only
+
+Pairs with the adbd change of the same name. When ro.adb.usb_only is
+set on an unlocked (orange) boot outside trade-in mode, adbd serves USB
+only. Keep wireless debugging, pairing and the Wi-Fi lifecycle
+callbacks disabled in that case so the framework does not advertise or
+re-enable a transport adbd will not open.
+---
+ .../android/server/TradeInModeService.java    |  8 +++-
+ .../server/adb/AdbDebuggingManager.java       |  6 ++-
+ .../com/android/server/adb/AdbService.java    | 39 ++++++++++++++++---
+ 3 files changed, 44 insertions(+), 9 deletions(-)
+
+diff --git a/services/core/java/com/android/server/TradeInModeService.java b/services/core/java/com/android/server/TradeInModeService.java
+index c8738ef2aeaed362aa5db0957cb6dc00ae4d7448..967a3a718f7457600e6bc8bd11e290f820874119 100644
+--- a/services/core/java/com/android/server/TradeInModeService.java
++++ b/services/core/java/com/android/server/TradeInModeService.java
+@@ -447,7 +447,13 @@ public final class TradeInModeService extends SystemService {
+         return true;
+     }
+ 
+-    private int getTradeInModeState() {
++    /** Whether adbd is running in trade-in foyer or evaluation mode. */
++    public static boolean isTradeInModeActive() {
++        final int state = getTradeInModeState();
++        return state == TIM_STATE_FOYER || state == TIM_STATE_EVALUATION_MODE;
++    }
++
++    private static int getTradeInModeState() {
+         return SystemProperties.getInt(TIM_PROP, TIM_STATE_UNSET);
+     }
+ 
+diff --git a/services/core/java/com/android/server/adb/AdbDebuggingManager.java b/services/core/java/com/android/server/adb/AdbDebuggingManager.java
+index af8523dd855865c6995a6fb2123a10b26d09a080..03e425713e0d1685e8790e1ad72745378b1afe95 100644
+--- a/services/core/java/com/android/server/adb/AdbDebuggingManager.java
++++ b/services/core/java/com/android/server/adb/AdbDebuggingManager.java
+@@ -701,7 +701,8 @@ public class AdbDebuggingManager {
+                 thread.setHandler(this);
+             }
+             mThread = thread;
+-            if (com.android.server.adb.Flags.allowAdbWifiReconnect()) {
++            // The reconnect monitor registers its network callback in the constructor.
++            if (!AdbService.isUsbOnly() && com.android.server.adb.Flags.allowAdbWifiReconnect()) {
+                 mAdbNetworkMonitor = new AdbWifiNetworkMonitor(mContext, this);
+             } else {
+                 mAdbNetworkMonitor = new AdbBroadcastReceiver(mContext, mAdbConnectionInfo);
+@@ -710,7 +711,8 @@ public class AdbDebuggingManager {
+             // On system without wifi, we can't register anything or take the multicast wakelock
+             // TODO(b/373819573): Consider how to handle Ethernet for wireless debugging,
+             // as AdbdServicesManager currently depends on Wi-Fi features.
+-            if (mContext.getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI)) {
++            if (!AdbService.isUsbOnly()
++                    && mContext.getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI)) {
+                 mAdbdServicesManager = new AdbdServicesManager(mContext, "comm", this);
+             } else {
+                 mAdbdServicesManager = new AdbdServicesManagerNoop();
+diff --git a/services/core/java/com/android/server/adb/AdbService.java b/services/core/java/com/android/server/adb/AdbService.java
+index 2f819bfaf5e7da332160c870900a12be3993a6e7..c1c9c61bc8807e7e2877ccc4ed2ea00a90c05ff3 100644
+--- a/services/core/java/com/android/server/adb/AdbService.java
++++ b/services/core/java/com/android/server/adb/AdbService.java
+@@ -52,6 +52,7 @@ import com.android.internal.util.dump.DualDumpOutputStream;
+ import com.android.server.FgThread;
+ import com.android.server.LocalServices;
+ import com.android.server.SystemService;
++import com.android.server.TradeInModeService;
+ import com.android.server.testharness.TestHarnessModeService;
+ 
+ import java.io.File;
+@@ -154,7 +155,7 @@ public class AdbService extends IAdbManager.Stub {
+             mContentResolver.registerContentObserver(
+                     Settings.Global.getUriFor(Settings.Global.ADB_WIFI_ENABLED), false, mObserver);
+ 
+-            if (AdbDebuggingManager.wifiLifeCycleOverAdbdauthSupported()) {
++            if (!isUsbOnly() && AdbDebuggingManager.wifiLifeCycleOverAdbdauthSupported()) {
+                 mContentResolver.registerContentObserver(
+                         Settings.Global.getUriFor(Settings.Global.DEVICE_NAME), false, mObserver);
+             }
+@@ -194,7 +195,11 @@ public class AdbService extends IAdbManager.Stub {
+                         (Settings.Global.getInt(
+                                         mContentResolver, Settings.Global.ADB_WIFI_ENABLED, 0)
+                                 > 0);
+-                setAdbEnabled(shouldEnable, AdbTransportType.WIFI);
++                if (isUsbOnly() && shouldEnable) {
++                    Settings.Global.putInt(mContentResolver, Settings.Global.ADB_WIFI_ENABLED, 0);
++                } else {
++                    setAdbEnabled(shouldEnable, AdbTransportType.WIFI);
++                }
+             } else if (mAdbDeviceName.equals(uri)) {
+                 mDebuggingManager.onDeviceNameChanged();
+             }
+@@ -215,6 +220,13 @@ public class AdbService extends IAdbManager.Stub {
+      */
+     private static final String WIFI_PERSISTENT_CONFIG_PROPERTY = "persist.adb.tls_server.enable";
+ 
++    // Match the eligibility check in adbd_main() for normal Android boots.
++    static boolean isUsbOnly() {
++        return SystemProperties.getBoolean("ro.adb.usb_only", false)
++                && "orange".equals(SystemProperties.get("ro.boot.verifiedbootstate"))
++                && !TradeInModeService.isTradeInModeActive();
++    }
++
+     private final Context mContext;
+     private final ContentResolver mContentResolver;
+     private final ArrayMap<IBinder, IAdbTransport> mTransports = new ArrayMap<>();
+@@ -253,7 +265,15 @@ public class AdbService extends IAdbManager.Stub {
+                 mIsAdbUsbEnabled
+                         || SystemProperties.getBoolean(
+                                 TestHarnessModeService.TEST_HARNESS_MODE_PROPERTY, false);
+-        mIsAdbWifiEnabled = "1".equals(SystemProperties.get(WIFI_PERSISTENT_CONFIG_PROPERTY, "0"));
++        if (isUsbOnly()) {
++            mIsAdbWifiEnabled = false;
++            if (SystemProperties.getBoolean(WIFI_PERSISTENT_CONFIG_PROPERTY, false)) {
++                disableADBdWifi();
++            }
++        } else {
++            mIsAdbWifiEnabled =
++                    "1".equals(SystemProperties.get(WIFI_PERSISTENT_CONFIG_PROPERTY, "0"));
++        }
+ 
+         // make sure the ADB_ENABLED setting value matches the current state
+         try {
+@@ -303,6 +323,7 @@ public class AdbService extends IAdbManager.Stub {
+     public boolean isAdbWifiSupported() {
+         mContext.enforceCallingPermission(
+                 android.Manifest.permission.MANAGE_DEBUGGING, "AdbService");
++        if (isUsbOnly()) return false;
+         return mContext.getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI)
+                 || mContext.getPackageManager().hasSystemFeature(PackageManager.FEATURE_ETHERNET);
+     }
+@@ -325,7 +346,9 @@ public class AdbService extends IAdbManager.Stub {
+         mContext.enforceCallingOrSelfPermission(android.Manifest.permission.MANAGE_DEBUGGING, null);
+         Preconditions.checkStringNotEmpty(bssid);
+         Preconditions.checkStringNotEmpty(ssid);
+-        mDebuggingManager.allowWirelessDebugging(alwaysAllow, bssid, ssid);
++        if (!isUsbOnly()) {
++            mDebuggingManager.allowWirelessDebugging(alwaysAllow, bssid, ssid);
++        }
+     }
+ 
+     @Override
+@@ -359,7 +382,9 @@ public class AdbService extends IAdbManager.Stub {
+     @Override
+     public void enablePairingByPairingCode() {
+         mContext.enforceCallingOrSelfPermission(android.Manifest.permission.MANAGE_DEBUGGING, null);
+-        mDebuggingManager.enablePairingByPairingCode();
++        if (!isUsbOnly()) {
++            mDebuggingManager.enablePairingByPairingCode();
++        }
+     }
+ 
+     @Override
+@@ -367,7 +392,9 @@ public class AdbService extends IAdbManager.Stub {
+         mContext.enforceCallingOrSelfPermission(android.Manifest.permission.MANAGE_DEBUGGING, null);
+         Preconditions.checkStringNotEmpty(serviceName);
+         Preconditions.checkStringNotEmpty(password);
+-        mDebuggingManager.enablePairingByQrCode(serviceName, password);
++        if (!isUsbOnly()) {
++            mDebuggingManager.enablePairingByQrCode(serviceName, password);
++        }
+     }
+ 
+     @Override
+-- 
+2.43.0
+

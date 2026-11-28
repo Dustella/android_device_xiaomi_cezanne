@@ -1,0 +1,229 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dustella <fdnoaivj@outlook.com>
+Date: Sat, 28 Nov 2026 12:27:15 +0800
+Subject: [PATCH] adbd: Add ro.adb.usb_only
+
+On an unlocked device with ro.adb.usb_only set, outside trade-in mode,
+serve adb on USB without authentication and do not open TCP, vsock,
+Wi-Fi or mDNS transports. Unauthenticated recovery adb is likewise
+limited to USB. Without the property, behavior is unchanged.
+---
+ adb_auth.h             |  2 +-
+ daemon/auth.cpp        | 13 +++---
+ daemon/main.cpp        | 95 ++++++++++++++++++++++++++----------------
+ daemon/tradeinmode.cpp |  5 +++
+ daemon/tradeinmode.h   |  3 ++
+ 5 files changed, 76 insertions(+), 42 deletions(-)
+
+diff --git a/adb_auth.h b/adb_auth.h
+index a6222d5fe2cdddde59bcca0a633bcd3445fa1d13..42a68f1a6dc2ed1a69f35a7368c4667019b03153 100644
+--- a/adb_auth.h
++++ b/adb_auth.h
+@@ -55,7 +55,7 @@ std::string adb_auth_get_userkey_path();
+ extern bool auth_required;
+ extern bool socket_access_allowed;
+ 
+-void adbd_auth_init();
++void adbd_auth_init(bool usb_only);
+ void adbd_auth_verified(atransport *t);
+ 
+ void adbd_cloexec_auth_socket();
+diff --git a/daemon/auth.cpp b/daemon/auth.cpp
+index 8e6b27d884813f3e6e11c3b0e92c2243d47c6a81..c426a4c3007e34fad0ec00952242c1d1d52f1f53 100644
+--- a/daemon/auth.cpp
++++ b/daemon/auth.cpp
+@@ -267,10 +267,11 @@ static void adbd_key_removed(const char* public_key, size_t len) {
+     kick_all_transports_by_auth_key(auth_key);
+ }
+ 
+-void adbd_auth_init() {
+-    auto adbd_auth_version = adbd_auth_get_max_version();
++void adbd_auth_init(bool usb_only) {
++    // V1 handles keys without installing framework Wi-Fi lifecycle callbacks.
++    auto adbd_auth_version = usb_only ? 1u : adbd_auth_get_max_version();
+     auto max_handled_version = 3u;
+-    LOG(INFO) << std::format("adbd_auth detected v={} (max_handled={})", adbd_auth_version,
++    LOG(INFO) << std::format("adbd_auth callback version {} (max_handled={})", adbd_auth_version,
+                              max_handled_version);
+     if (adbd_auth_version >= max_handled_version) {
+         AdbdAuthCallbacksV3 cb{};
+@@ -303,8 +304,10 @@ void adbd_auth_init() {
+         LOG(FATAL) << "auth thread terminated";
+     }).detach();
+ 
+-    adbd_wifi_init(auth_ctx);
+-    adbd_mdns_init(auth_ctx);
++    if (!usb_only) {
++        adbd_wifi_init(auth_ctx);
++        adbd_mdns_init(auth_ctx);
++    }
+ }
+ 
+ void send_auth_request(atransport* t) {
+diff --git a/daemon/main.cpp b/daemon/main.cpp
+index 87e56ddedbd766957652a90aa84337be7b28cbee..d619cbaae3e4be52e79bc368a871b7e7a25290a9 100644
+--- a/daemon/main.cpp
++++ b/daemon/main.cpp
+@@ -186,6 +186,12 @@ static void drop_privileges() {
+ #endif
+ 
+ static void setup_adb(const std::vector<std::string>& addrs) {
++#if defined(__ANDROID_RECOVERY__)
++    if (!auth_required) {
++        LOG(INFO) << "Limiting unauthenticated recovery ADB to USB";
++        return;
++    }
++#endif
+ #if defined(__ANDROID__)
+     // Get the first valid port from addrs and register it with mDNS.
+     int port = -1;
+@@ -210,6 +216,45 @@ static void setup_adb(const std::vector<std::string>& addrs) {
+     }
+ }
+ 
++static void setup_network_transports(bool is_usb) {
++    // If one of these properties is set, also listen on that port.
++    // If one of the properties isn't set and we couldn't listen on usb, listen
++    // on the default port.
++    std::vector<std::string> addrs;
++    std::string prop_addr = android::base::GetProperty("service.adb.listen_addrs", "");
++    if (prop_addr.empty()) {
++        std::string prop_port = android::base::GetProperty("service.adb.tcp.port", "");
++        if (prop_port.empty()) {
++            prop_port = android::base::GetProperty("persist.adb.tcp.port", "");
++        }
++
++#if !defined(__ANDROID__)
++        if (prop_port.empty() && getenv("ADBD_PORT")) {
++            prop_port = getenv("ADBD_PORT");
++        }
++#endif
++
++        int port;
++        if (sscanf(prop_port.c_str(), "%d", &port) == 1 && port > 0) {
++            D("using tcp port=%d", port);
++            // Listen on TCP and VSOCK port specified by service.adb.tcp.port property.
++            addrs.push_back(android::base::StringPrintf("tcp:%d", port));
++            addrs.push_back(android::base::StringPrintf("vsock:%d", port));
++            setup_adb(addrs);
++        } else if (!is_usb) {
++            // Listen on default port.
++            addrs.push_back(
++                    android::base::StringPrintf("tcp:%d", DEFAULT_ADB_LOCAL_TRANSPORT_PORT));
++            addrs.push_back(
++                    android::base::StringPrintf("vsock:%d", DEFAULT_ADB_LOCAL_TRANSPORT_PORT));
++            setup_adb(addrs);
++        }
++    } else {
++        addrs = android::base::Split(prop_addr, ",");
++        setup_adb(addrs);
++    }
++}
++
+ int adbd_main() {
+     umask(0);
+ 
+@@ -230,6 +275,17 @@ int adbd_main() {
+     }
+ #endif
+ 
++    bool usb_only = false;
++#if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
++    usb_only = device_unlocked &&
++               android::base::GetBoolProperty("ro.adb.usb_only", false) &&
++               !is_tradeinmode_active();
++    if (usb_only) {
++        LOG(INFO) << "Limiting adbd to unauthenticated USB";
++        auth_required = false;
++    }
++#endif
++
+     // Our external storage path may be different than apps, since
+     // we aren't able to bind mount after dropping root.
+     const char* adb_external_storage = getenv("ADB_EXTERNAL_STORAGE");
+@@ -251,7 +307,7 @@ int adbd_main() {
+ #endif
+ 
+     // adbd_auth_init will spawn a thread, so we need to defer it until after selinux transitions.
+-    adbd_auth_init();
++    adbd_auth_init(usb_only);
+ 
+     bool is_usb = false;
+ 
+@@ -263,41 +319,8 @@ int adbd_main() {
+     }
+ #endif
+ 
+-    // If one of these properties is set, also listen on that port.
+-    // If one of the properties isn't set and we couldn't listen on usb, listen
+-    // on the default port.
+-    std::vector<std::string> addrs;
+-    std::string prop_addr = android::base::GetProperty("service.adb.listen_addrs", "");
+-    if (prop_addr.empty()) {
+-        std::string prop_port = android::base::GetProperty("service.adb.tcp.port", "");
+-        if (prop_port.empty()) {
+-            prop_port = android::base::GetProperty("persist.adb.tcp.port", "");
+-        }
+-
+-#if !defined(__ANDROID__)
+-        if (prop_port.empty() && getenv("ADBD_PORT")) {
+-            prop_port = getenv("ADBD_PORT");
+-        }
+-#endif
+-
+-        int port;
+-        if (sscanf(prop_port.c_str(), "%d", &port) == 1 && port > 0) {
+-            D("using tcp port=%d", port);
+-            // Listen on TCP and VSOCK port specified by service.adb.tcp.port property.
+-            addrs.push_back(android::base::StringPrintf("tcp:%d", port));
+-            addrs.push_back(android::base::StringPrintf("vsock:%d", port));
+-            setup_adb(addrs);
+-        } else if (!is_usb) {
+-            // Listen on default port.
+-            addrs.push_back(
+-                    android::base::StringPrintf("tcp:%d", DEFAULT_ADB_LOCAL_TRANSPORT_PORT));
+-            addrs.push_back(
+-                    android::base::StringPrintf("vsock:%d", DEFAULT_ADB_LOCAL_TRANSPORT_PORT));
+-            setup_adb(addrs);
+-        }
+-    } else {
+-        addrs = android::base::Split(prop_addr, ",");
+-        setup_adb(addrs);
++    if (!usb_only) {
++        setup_network_transports(is_usb);
+     }
+ 
+     LOG(INFO) << "adbd started";
+diff --git a/daemon/tradeinmode.cpp b/daemon/tradeinmode.cpp
+index 9e76bac50f49af8dc0e279786ddc80655993da13..f13c8cd8d510a081f9c910be63b892a77e845e15 100644
+--- a/daemon/tradeinmode.cpp
++++ b/daemon/tradeinmode.cpp
+@@ -40,6 +40,11 @@ enum TradeInModeState {
+     TIM_EVALUATION_MODE = 2,
+ };
+ 
++bool is_tradeinmode_active() {
++    const int state = android::base::GetIntProperty(kTradeInModeProp, static_cast<int>(TIM_UNSET));
++    return state == TIM_FOYER || state == TIM_EVALUATION_MODE;
++}
++
+ bool should_enter_tradeinmode() {
+ #if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
+     if (!com_android_tradeinmode_flags_enable_trade_in_mode()) {
+diff --git a/daemon/tradeinmode.h b/daemon/tradeinmode.h
+index 2982728fbe21cb9f010f0f1b58be9fe611120fc7..9c5244af60dd552eb7f495090450954888d328a4 100644
+--- a/daemon/tradeinmode.h
++++ b/daemon/tradeinmode.h
+@@ -18,6 +18,9 @@
+ 
+ #include <string_view>
+ 
++// Whether the framework has selected the foyer or evaluation state.
++bool is_tradeinmode_active();
++
+ // Return true if adbd should transition to trade-in mode.
+ bool should_enter_tradeinmode();
+ 
+-- 
+2.43.0
+

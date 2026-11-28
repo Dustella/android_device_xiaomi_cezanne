@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dustella <fdnoaivj@outlook.com>
+Date: Sat, 28 Nov 2026 12:27:15 +0800
+Subject: [PATCH] am: Keep a newer start when a stale start turns out invalid
+
+handleProcessStartedLocked() may report an invalid start for a record
+that already belongs to a newer start. Only kill the stale PID in that
+case instead of clearing the pending state of the newer start and
+killing its process.
+---
+ .../core/java/com/android/server/am/ProcessList.java  | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/services/core/java/com/android/server/am/ProcessList.java b/services/core/java/com/android/server/am/ProcessList.java
+index d8e2cfaae0671d20740f11da8698eace47e925d4..9a9933b886715d4c94cb10aac409b207156df8ac 100644
+--- a/services/core/java/com/android/server/am/ProcessList.java
++++ b/services/core/java/com/android/server/am/ProcessList.java
+@@ -2943,7 +2943,7 @@ public final class ProcessList extends ProcessListInternal
+             Process.ProcessStartResult startResult, long expectedStartSeq) {
+         // Indicates that this process start has been taken care of.
+         if (mPendingStarts.get(expectedStartSeq) == null) {
+-            if (pending.getPid() == startResult.pid) {
++            if (pending.getStartSeq() == expectedStartSeq && pending.getPid() == startResult.pid) {
+                 pending.setUsingWrapper(startResult.usingWrapper);
+                 // TODO: Update already existing clients of usingWrapper
+             }
+@@ -2962,6 +2962,15 @@ public final class ProcessList extends ProcessListInternal
+             Slog.w(TAG_PROCESSES, app + " start not valid, killing pid=" +
+                     pid
+                     + ", " + reason);
++            // The record may already belong to a newer start. Only clean up the stale PID.
++            if (app.getStartSeq() > expectedStartSeq) {
++                if (pid != app.getPid()) {
++                    killProcessQuiet(pid);
++                    noteAppKill(pid, app.uid, ApplicationExitInfo.REASON_OTHER,
++                            ApplicationExitInfo.SUBREASON_INVALID_START, reason);
++                }
++                return false;
++            }
+             app.setPendingStart(false);
+             killProcessQuiet(pid);
+             final int appPid = app.getPid();
+-- 
+2.43.0
+
