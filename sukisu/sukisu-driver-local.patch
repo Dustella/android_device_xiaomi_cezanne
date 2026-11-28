@@ -1,0 +1,71 @@
+Local changes to SukiSU adf6e86d55229ad78a5f7758bdc43d92fd1c3729 (drivers/kernelsu)
+as built into the released boot-sukisu.img kernel. Applied by fetch-sukisu.sh.
+
+- kernel_includes.h: drop <linux/static_call.h>; Linux 4.14 has no such header.
+- kernel_compat.h: define KSU_CAN_USE_KPM only with CONFIG_KPM; the KPM code does
+  not compile on 4.14 (access_ok arity, task_struct.pids) and KPM is off.
+- ksu_main.c, hook/lsm_hook.c: do not build or register the mount_hide feature
+  (its init call and file_permission LSM hook).
+
+diff --git a/drivers/kernelsu/hook/lsm_hook.c b/drivers/kernelsu/hook/lsm_hook.c
+--- a/drivers/kernelsu/hook/lsm_hook.c
++++ b/drivers/kernelsu/hook/lsm_hook.c
+@@ -183,7 +183,6 @@ static struct security_hook_list ksu_hooks[] = {
+ #ifndef CONFIG_KSU_SUSFS
+     LSM_HOOK_INIT(task_fix_setuid, ksu_task_fix_setuid),
+ #endif
+-    LSM_HOOK_INIT(file_permission, ksu_mount_hide_file_permission),
+ };
+ 
+ void __init ksu_lsm_hook_init(void)
+diff --git a/drivers/kernelsu/kernel_compat.h b/drivers/kernelsu/kernel_compat.h
+--- a/drivers/kernelsu/kernel_compat.h
++++ b/drivers/kernelsu/kernel_compat.h
+@@ -278,7 +278,9 @@ __weak void groups_sort(struct group_info *group_info)
+ #define KSU_CAN_USE_CPU_SPOOF
+ #endif
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 4, 0)
++#ifdef CONFIG_KPM
+ #define KSU_CAN_USE_KPM
+ #endif
++#endif
+ 
+ #endif
+diff --git a/drivers/kernelsu/kernel_includes.h b/drivers/kernelsu/kernel_includes.h
+--- a/drivers/kernelsu/kernel_includes.h
++++ b/drivers/kernelsu/kernel_includes.h
+@@ -73,7 +73,6 @@
+ #include <linux/vmalloc.h>
+ #include <linux/tty.h>
+ #include <linux/kref.h>
+-#include <linux/static_call.h>
+ #include "arch.h"
+ #ifdef CONFIG_KSU_SUSFS
+ #include <linux/susfs.h>
+diff --git a/drivers/kernelsu/ksu_main.c b/drivers/kernelsu/ksu_main.c
+--- a/drivers/kernelsu/ksu_main.c
++++ b/drivers/kernelsu/ksu_main.c
+@@ -35,7 +35,6 @@
+ #include "feature/kernel_umount.h"
+ #include "feature/sucompat.h"
+ #include "feature/sulog.h"
+-#include "feature/mount_hide.h"
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
+ #include "feature/selinux_hide.h"
+ #endif
+@@ -126,7 +125,6 @@
+ #include "feature/selinux_hide.c"
+ #endif
+ #include "feature/shell_su_adb_only.c"
+-#include "feature/mount_hide.c"
+ #include "runtime/ksud.c"
+ 
+ #include "sulog/event.c"
+@@ -201,7 +199,6 @@ int __init kernelsu_init(void)
+ 
+     ksu_kernel_umount_init();
+ 
+-	ksu_mount_hide_init();
+ 
+     ksu_allowlist_init();
+ 

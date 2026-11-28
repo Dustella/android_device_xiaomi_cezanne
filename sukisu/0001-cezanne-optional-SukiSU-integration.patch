@@ -1,0 +1,132 @@
+Subject: [PATCH] cezanne: optional SukiSU (KernelSU) integration
+
+Kernel-side hooks and build wiring for the boot-sukisu.img kernel. The driver
+itself is not included; run fetch-sukisu.sh to place SukiSU commit
+adf6e86d55229ad78a5f7758bdc43d92fd1c3729 (shirkneko/SukiSU, branch builtin)
+in drivers/kernelsu before configuring.
+
+- drivers/Kconfig, drivers/Makefile: build drivers/kernelsu when CONFIG_KSU=y.
+- fs/exec.c: ksu_handle_execveat in do_execveat_common (su exec, ksud init).
+- fs/open.c: ksu_handle_faccessat in faccessat (su path redirection).
+- fs/stat.c: ksu_handle_stat in newfstatat, ksu_handle_vfs_fstat in newfstat.
+- fs/read_write.c: ksu_handle_vfs_read in vfs_read (init.rc injection).
+- kernel/reboot.c: ksu_handle_sys_reboot in reboot (supercall entry).
+- cezanne_user_defconfig: CONFIG_KSU=y with ADB root and SUSFS off, the
+  configuration of the released SukiSU kernel.
+
+Build with: CURL_BIN=false KSU_VERSION_FULL=adf6e86d@builtin
+
+diff --git a/drivers/Kconfig b/drivers/Kconfig
+--- a/drivers/Kconfig
++++ b/drivers/Kconfig
+@@ -221,4 +221,5 @@ source "drivers/p73-spi/6873/Kconfig"
+ 
+ source "drivers/p73-spi/6889/Kconfig"
+ 
++source "drivers/kernelsu/Kconfig"
+ endmenu
+diff --git a/drivers/Makefile b/drivers/Makefile
+--- a/drivers/Makefile
++++ b/drivers/Makefile
+@@ -187,3 +187,4 @@ obj-$(CONFIG_MULTIPLEXER)	+= mux/
+ obj-$(CONFIG_TRUSTY)	+= trusty/
+ obj-$(CONFIG_GNSS)		+= gnss/
+ obj-$(CONFIG_NXP_P73_DEVICES) += p73-spi/
++obj-$(CONFIG_KSU) += kernelsu/
+diff --git a/fs/exec.c b/fs/exec.c
+--- a/fs/exec.c
++++ b/fs/exec.c
+@@ -1881,6 +1881,11 @@ static int do_execveat_common(int fd, struct filename *filename,
+ 			      struct user_arg_ptr envp,
+ 			      int flags)
+ {
++#ifdef CONFIG_KSU
++	extern int ksu_handle_execveat(int *, struct filename **, void *, void *, int *);
++	if (!IS_ERR_OR_NULL(filename))
++		ksu_handle_execveat(&fd, &filename, &argv, &envp, &flags);
++#endif
+ 	return __do_execve_file(fd, filename, argv, envp, flags, NULL);
+ }
+ 
+diff --git a/fs/open.c b/fs/open.c
+--- a/fs/open.c
++++ b/fs/open.c
+@@ -369,6 +369,10 @@ SYSCALL_DEFINE3(faccessat, int, dfd, const char __user *, filename, int, mode)
+ 	int res;
+ 	unsigned int lookup_flags = LOOKUP_FOLLOW;
+ 
++#ifdef CONFIG_KSU
++	extern int ksu_handle_faccessat(int *, const char __user **, int *, int *);
++	ksu_handle_faccessat(&dfd, &filename, &mode, NULL);
++#endif
+ 	if (mode & ~S_IRWXO)	/* where's F_OK, X_OK, W_OK, R_OK? */
+ 		return -EINVAL;
+ 
+diff --git a/fs/read_write.c b/fs/read_write.c
+--- a/fs/read_write.c
++++ b/fs/read_write.c
+@@ -432,6 +432,13 @@ EXPORT_SYMBOL(kernel_read);
+ ssize_t vfs_read(struct file *file, char __user *buf, size_t count, loff_t *pos)
+ {
+ 	ssize_t ret;
++#ifdef CONFIG_KSU
++	extern bool ksu_vfs_read_hook;
++	extern int ksu_handle_vfs_read(struct file **, char __user **, size_t *, loff_t **);
++	if (unlikely(ksu_vfs_read_hook))
++		ksu_handle_vfs_read(&file, &buf, &count, &pos);
++#endif
++
+ 
+ 	if (!(file->f_mode & FMODE_READ))
+ 		return -EBADF;
+diff --git a/fs/stat.c b/fs/stat.c
+--- a/fs/stat.c
++++ b/fs/stat.c
+@@ -360,6 +360,10 @@ SYSCALL_DEFINE4(newfstatat, int, dfd, const char __user *, filename,
+ 	struct kstat stat;
+ 	int error;
+ 
++#ifdef CONFIG_KSU
++	extern int ksu_handle_stat(int *, const char __user **, int *);
++	ksu_handle_stat(&dfd, &filename, &flag);
++#endif
+ 	error = vfs_fstatat(dfd, filename, &stat, flag);
+ 	if (error)
+ 		return error;
+@@ -372,6 +376,12 @@ SYSCALL_DEFINE2(newfstat, unsigned int, fd, struct stat __user *, statbuf)
+ 	struct kstat stat;
+ 	int error = vfs_fstat(fd, &stat);
+ 
++#ifdef CONFIG_KSU
++	extern void ksu_handle_vfs_fstat(int, loff_t *);
++	if (!error)
++		ksu_handle_vfs_fstat(fd, &stat.size);
++#endif
++
+ 	if (!error)
+ 		error = cp_new_stat(&stat, statbuf);
+ 
+diff --git a/kernel/reboot.c b/kernel/reboot.c
+--- a/kernel/reboot.c
++++ b/kernel/reboot.c
+@@ -291,6 +291,10 @@ SYSCALL_DEFINE4(reboot, int, magic1, int, magic2, unsigned int, cmd,
+ 	char buffer[256];
+ 	int ret = 0;
+ 
++#ifdef CONFIG_KSU
++	extern int ksu_handle_sys_reboot(int, int, unsigned int, void __user **);
++	ksu_handle_sys_reboot(magic1, magic2, cmd, &arg);
++#endif
+ 	/* We only trust the superuser with rebooting the system. */
+ 	if (!ns_capable(pid_ns->user_ns, CAP_SYS_BOOT))
+ 		return -EPERM;
+diff --git a/arch/arm64/configs/vendor/cezanne_user_defconfig b/arch/arm64/configs/vendor/cezanne_user_defconfig
+--- a/arch/arm64/configs/vendor/cezanne_user_defconfig
++++ b/arch/arm64/configs/vendor/cezanne_user_defconfig
+@@ -509,3 +509,6 @@ CONFIG_IP_NF_TARGET_TTL=y
+ # CONFIG_QCOM_FALKOR_ERRATUM_1009 is not set
+ # CONFIG_QCOM_QDF2400_ERRATUM_0065 is not set
+ # CONFIG_QCOM_FALKOR_ERRATUM_E1041 is not set
++CONFIG_KSU=y
++# CONFIG_KSU_FEATURE_ADBROOT is not set
++# CONFIG_KSU_SUSFS is not set
