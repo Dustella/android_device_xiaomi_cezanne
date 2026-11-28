@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Local manifest for the LineageOS 24.0 cezanne port. Copy to .repo/local_manifests/. -->
+<manifest>
+  <project name="Dustella/android_device_xiaomi_cezanne"
+           path="device/xiaomi/cezanne" remote="github" revision="lineage-24.0" />
+  <project name="Dustella/android_kernel_xiaomi_mt6885"
+           path="kernel/xiaomi/mt6885" remote="github" revision="lineage-24.0" clone-depth="1" />
+  <project name="LineageOS/android_hardware_mediatek"
+           path="hardware/mediatek" remote="github" revision="lineage-24.0" />
+  <project name="LineageOS/android_device_mediatek_sepolicy_vndr"
+           path="device/mediatek/sepolicy_vndr" remote="github" revision="lineage-24.0" />
+  <!-- The stock MIUI 12.5 (Android 11) vendor requires VNDK 30; LineageOS 24.0 omits it. -->
+  <project name="platform/prebuilts/vndk/v30" path="prebuilts/vndk/v30"
+           remote="aosp" revision="refs/tags/android-14.0.0_r1" clone-depth="1" />
+</manifest>
