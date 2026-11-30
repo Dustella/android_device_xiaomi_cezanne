@@ -1,3 +1,6 @@
+attribute hal_displayfeature_xiaomi;
+attribute hal_displayfeature_xiaomi_client;
+attribute hal_displayfeature_xiaomi_server;
 attribute hal_mlipay;
 attribute hal_mlipay_client;
 attribute hal_mlipay_server;

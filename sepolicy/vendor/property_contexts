@@ -24,6 +24,14 @@ persist.vendor.low.cutoff         u:object_r:vendor_camera_prop:s0
 ro.vendor.display.type            u:object_r:vendor_camera_prop:s0
 vendor.panel.display              u:object_r:vendor_camera_prop:s0
 
+# Displayfeature
+persist.vendor.dc_backlight.          u:object_r:vendor_displayfeature_prop:s0
+persist.vendor.fod.modified.dc_status u:object_r:vendor_displayfeature_prop:s0
+persist.vendor.df.                    u:object_r:vendor_displayfeature_prop:s0
+ro.vendor.xiaomi.bl.                  u:object_r:vendor_displayfeature_prop:s0
+ro.vendor.soft_backlight.enable       u:object_r:vendor_displayfeature_prop:s0
+vendor.displayfeature.                u:object_r:vendor_displayfeature_prop:s0
+
 # Fingerprint
 gf.debug.dump_bigdata_data        u:object_r:vendor_fingerprint_prop:s0
 persist.sys.fp.goodix.            u:object_r:vendor_fingerprint_prop:s0

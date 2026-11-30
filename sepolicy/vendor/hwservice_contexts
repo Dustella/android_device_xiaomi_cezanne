@@ -6,3 +6,4 @@ vendor.xiaomi.hardware.touchfeature::ITouchFeature                         u:obj
 vendor.xiaomi.hardware.citsensorservice::ICitSensorService                 u:object_r:citsensorservice_hwservice:s0
 vendor.xiaomi.hardware.fx.tunnel::IMiFxTunnel                              u:object_r:hal_fingerprint_hwservice:s0
 vendor.xiaomi.hardware.campostproc::IMiPostProcService                     u:object_r:hal_xiaomi_camera_hwservice:s0
+vendor.xiaomi.hardware.displayfeature::IDisplayFeature                     u:object_r:hal_displayfeature_xiaomi_hwservice:s0

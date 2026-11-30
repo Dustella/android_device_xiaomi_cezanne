@@ -34,6 +34,7 @@ namespace light {
 #define LED_PATH(led)                       "/sys/class/leds/" led "/"
 
 #define LED_BRIGHTNESS 255
+#define BRIGHTNESS_CLONE_PATH "/sys/class/drm/card0-DSI-1/brightness_clone"
 
 static const std::string led_paths[] {
     [BACKLIGHT] = LED_PATH("lcd-backlight"),
@@ -109,6 +110,12 @@ void Lights::handleBacklight(const HwLightState& state) {
     uint32_t sentBrightness = RgbaToBrightness(state.color);
     uint32_t brightness = sentBrightness * maxBrightness / LED_BRIGHTNESS;
     WriteToFile((led_paths[BACKLIGHT] + "brightness").c_str(), brightness);
+    // The stock MIUI lights HAL mirrors every backlight level to brightness_clone. The
+    // displayfeature HAL polls that node; it is the only brightness input for DC dimming on
+    // this 12-bit panel, where the kernel never updates it (leds-mtk-disp.c skips
+    // mtk_notify_backlight_node when is_12bit_support). Written after the real level so the
+    // HAL's DC re-send through mipi_reg lands last.
+    WriteToFile(BRIGHTNESS_CLONE_PATH, brightness);
 }
 
 // device methods

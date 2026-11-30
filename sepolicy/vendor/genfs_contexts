@@ -16,6 +16,7 @@ genfscon sysfs /devices/platform/pd_adapter/Charging_Adapter/pd_adapter         
 
 # Graphics
 genfscon sysfs /devices/platform/13000000.mali                                                            u:object_r:sysfs_gpu:s0
+genfscon sysfs /devices/platform/14116000.dispsys_config/drm/card0/card0-DSI-1/mipi_reg                   u:object_r:vendor_sysfs_graphics:s0
 genfscon sysfs /devices/platform/14116000.dispsys_config/drm/card0/card0-DSI-1/fod_ui_ready               u:object_r:vendor_sysfs_graphics:s0
 genfscon sysfs /devices/platform/14116000.dispsys_config/drm/card0/card0-DSI-1/brightness_clone           u:object_r:vendor_sysfs_graphics:s0
 genfscon sysfs /devices/platform/14116000.dispsys_config/drm/card0/card0-DSI-1/doze_brightness            u:object_r:vendor_sysfs_graphics:s0

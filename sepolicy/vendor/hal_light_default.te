@@ -1,3 +1,7 @@
 # Grant read perms to hal_light_default for sysfs_leds
 allow hal_light_default sysfs_leds:file rw_file_perms;
 r_dir_file(hal_light_default, sysfs_leds)
+
+# Mirror the backlight level to /sys/class/drm/card0-DSI-1/brightness_clone for displayfeature
+allow hal_light_default vendor_sysfs_graphics:dir search;
+allow hal_light_default vendor_sysfs_graphics:file rw_file_perms;

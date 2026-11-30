@@ -70,6 +70,10 @@
                  android:permission="PopupCameraService">
         </service>
 
+        <service android:name=".display.DisplayStateService"
+                 android:permission="DisplayStateService">
+        </service>
+
         <activity
             android:name=".doze.DozeSettingsActivity"
             android:label="@string/ambient_display_title"
@@ -102,6 +106,17 @@
             android:name=".display.HBMTileService"
             android:icon="@drawable/ic_hbm_tile"
             android:label="@string/hbm_mode_title"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action
+                    android:name="android.service.quicksettings.action.QS_TILE"/>
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".display.DcDimmingTileService"
+            android:icon="@drawable/ic_dc_dimming_tile"
+            android:label="@string/dc_dimming_title"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action

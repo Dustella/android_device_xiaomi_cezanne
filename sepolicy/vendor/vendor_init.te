@@ -8,3 +8,6 @@ set_prop(vendor_init, vendor_power_prop)
 
 # FOD geometry from vendor/build.prop, read by the IFAA service.
 set_prop(vendor_init, vendor_fingerprint_prop)
+
+# ro.vendor.xiaomi.bl.poll and vendor.displayfeature.entry.enable from vendor/build.prop
+set_prop(vendor_init, vendor_displayfeature_prop)

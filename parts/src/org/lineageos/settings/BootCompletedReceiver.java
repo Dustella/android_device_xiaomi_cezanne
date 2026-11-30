@@ -20,8 +20,11 @@ package org.lineageos.settings;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.UserHandle;
 import android.util.Log;
 
+import org.lineageos.settings.display.DcDimmingUtils;
+import org.lineageos.settings.display.DisplayStateService;
 import org.lineageos.settings.doze.DozeUtils;
 import org.lineageos.settings.popupcamera.PopupCameraUtils;
 import org.lineageos.settings.utils.FileUtils;
@@ -40,9 +43,14 @@ public class BootCompletedReceiver extends BroadcastReceiver {
         if (DEBUG) Log.d(TAG, "Received boot completed intent");
         DozeUtils.startService(context);
         PopupCameraUtils.startService(context);
+        context.startServiceAsUser(new Intent(context, DisplayStateService.class),
+                UserHandle.CURRENT);
         SharedPreferences sharedPrefs = PreferenceManager.getDefaultSharedPreferences(context);
 
         boolean hbmEnabled = sharedPrefs.getBoolean(HBM_ENABLE_KEY, false);
         FileUtils.writeLine(HBM_NODE, hbmEnabled ? "0x20000" : "0xE0000");
+
+        // The HAL also keeps persist.vendor.dc_backlight.enable, but XiaomiParts owns the choice.
+        DcDimmingUtils.apply(DcDimmingUtils.isEnabled(context));
     }
 }

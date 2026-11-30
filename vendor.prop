@@ -100,6 +100,10 @@ vendor.debug.pq.dre.demowin.x=0
 vendor.debug.pq.dshp.en=0
 vendor.debug.pq.shp.en=0
 
+# Displayfeature (stock values from MIUI system/build.prop)
+ro.vendor.xiaomi.bl.poll=true
+vendor.displayfeature.entry.enable=true
+
 # Display (Surfaceflinger)
 debug.sf.use_phase_offsets_as_durations=1
 debug.sf.auto_latch_unsignaled=0

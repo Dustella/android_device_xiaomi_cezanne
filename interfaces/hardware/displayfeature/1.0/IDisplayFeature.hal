@@ -18,13 +18,17 @@ package vendor.xiaomi.hardware.displayfeature@1.0;
 
 import @1.0::IDisplayFeatureCallback;
 
+// HIDL transaction codes follow declaration order, so this order must match the stock
+// vendor.xiaomi.hardware.displayfeature@1.0.so (BpHwDisplayFeature: setFeature=1,
+// registerCallback=2, setFunction=3, sendMessage=4, notifyBrightness=5, sendPanelCommand=6,
+// sendRefreshCommand=7, sendPostProcCommand=8; sendMessage and notifyBrightness are oneway).
 interface IDisplayFeature {
-    notifyBrightness(uint32_t brightness);
-    registerCallback(uint32_t displayId, IDisplayFeatureCallback callback) generates (Status status);
-    sendMessage(uint32_t index, uint32_t value, string cmd);
-    sendPanelCommand(string cmd) generates (Status status);
-    sendPostProcCommand(uint32_t cmd, uint32_t value) generates (Status status);
-    sendRefreshCommand() generates (Status status);
     setFeature(uint32_t displayId, uint32_t caseId, uint32_t modeId, uint32_t cookie) generates (Status status);
+    registerCallback(uint32_t displayId, IDisplayFeatureCallback callback) generates (Status status);
     setFunction(uint32_t displayId, uint32_t caseId, uint32_t modeId, uint32_t cookie) generates (Status status);
+    oneway sendMessage(uint32_t index, uint32_t value, string cmd);
+    oneway notifyBrightness(uint32_t brightness);
+    sendPanelCommand(string cmd) generates (Status status);
+    sendRefreshCommand() generates (Status status);
+    sendPostProcCommand(uint32_t cmd, uint32_t value) generates (Status status);
 };

@@ -23,34 +23,27 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.database.ContentObserver;
-import android.os.Binder;
 import android.os.Handler;
 import android.os.IBinder;
 import android.provider.Settings;
 import android.util.Log;
-import androidx.preference.PreferenceManager;
-import android.content.SharedPreferences;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
+import org.lineageos.settings.display.DcDimmingUtils;
 import org.lineageos.settings.utils.FileUtils;
-import vendor.xiaomi.hardware.displayfeature.V1_0.IDisplayFeature;
 
 public class DozeService extends Service {
     private static final String TAG = "DozeService";
     private static final boolean DEBUG = false;
     private static final String HBM_SWITCH = "udfps_need_hbm";
     private static final String UDFPS_SWITCH = "udfps_view_state";
-    private static final String DC_ENABLE_KEY = "dc_dimming_mode";
     private static final String HBM_NODE = "/sys/class/drm/card0-DSI-1/disp_param";
 
     private ProximitySensor mProximitySensor;
     private PickupSensor mPickupSensor;
     private HBMObserver hbmObserver;
     private UdfpsViewObserver udfpsViewObserver;
-    private IDisplayFeature mDisplayFeature;
-    private DCBinder mBinder;
-    private SharedPreferences sharedPrefs;
 
     @Override
     public void onCreate() {
@@ -68,12 +61,8 @@ public class DozeService extends Service {
         getContentResolver().registerContentObserver(Settings.System.getUriFor(HBM_SWITCH), false, hbmObserver);
 
         udfpsViewObserver = new UdfpsViewObserver(new Handler());
-       sharedPrefs = PreferenceManager.getDefaultSharedPreferences(this);
-        if (sharedPrefs.getBoolean(DC_ENABLE_KEY, false)) {
-            getContentResolver().registerContentObserver(Settings.System.getUriFor(UDFPS_SWITCH), false,
-                    udfpsViewObserver);
-        }
-        mBinder = new DCBinder();
+        getContentResolver().registerContentObserver(Settings.System.getUriFor(UDFPS_SWITCH), false,
+                udfpsViewObserver);
     }
 
     @Override
@@ -90,14 +79,12 @@ public class DozeService extends Service {
         this.getContentResolver().unregisterContentObserver(hbmObserver);
         mProximitySensor.disable();
         mPickupSensor.disable();
-        if (sharedPrefs.getBoolean(DC_ENABLE_KEY, false)) {
-           getContentResolver().unregisterContentObserver(udfpsViewObserver);
-       }
+        getContentResolver().unregisterContentObserver(udfpsViewObserver);
     }
 
     @Override
     public IBinder onBind(Intent intent) {
-        return mBinder;
+        return null;
     }
 
     private void onDisplayOn() {
@@ -193,32 +180,13 @@ public class DozeService extends Service {
 
         @Override
         public void onChange(boolean selfChange) {
-            boolean flag = Settings.System.getInt(getContentResolver(), UDFPS_SWITCH, 0) == 0;
+            if (!DcDimmingUtils.isEnabled(DozeService.this))
+                return;
+            // Keep DC dimming off while the UDFPS overlay is shown so the FOD HBM spot is not dimmed.
+            final boolean udfpsHidden = Settings.System.getInt(getContentResolver(), UDFPS_SWITCH, 0) == 0;
             if (DEBUG)
-                Log.d(TAG, "UdfpsView state changed. Change dc dimming status!");
-            new Thread(new Runnable() {
-               @Override
-               public void run()
-                {
-                    try {
-                       Thread.sleep(200);
-                       mDisplayFeature = IDisplayFeature.getService();
-                       mDisplayFeature.setFeature(0, 20, flag ? 1 : 0, 255);
-                   } catch (Exception e) {
-                       Log.e(TAG, "Error on call xiaomiDisplayFeature!",e);
-                   }
-               }
-            }).start();
+                Log.d(TAG, "UdfpsView state changed, DC dimming " + (udfpsHidden ? "on" : "off"));
+            new Handler().postDelayed(() -> DcDimmingUtils.apply(udfpsHidden), 200);
         }
-    }
-
-    public class DCBinder extends Binder {
-        public void onDCSwitch(boolean isopen) {
-           if (isopen) 
-               getContentResolver().registerContentObserver(Settings.System.getUriFor(UDFPS_SWITCH), false,
-                       udfpsViewObserver);
-           else
-               getContentResolver().unregisterContentObserver(udfpsViewObserver);
-       }
     }
 }

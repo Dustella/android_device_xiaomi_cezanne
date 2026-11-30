@@ -4,3 +4,4 @@ type citsensorservice_hwservice, hwservice_manager_type;
 type hal_mlipay_hwservice, hwservice_manager_type;
 type hal_misys_hwservice, hwservice_manager_type;
 type hal_xiaomi_camera_hwservice, hwservice_manager_type;
+type hal_displayfeature_xiaomi_hwservice, hwservice_manager_type;

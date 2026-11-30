@@ -16,16 +16,12 @@
 
 package org.lineageos.settings.display;
 
-import android.content.Context;
 import android.os.Bundle;
-import android.os.RemoteException;
 import android.view.MenuItem;
 import androidx.preference.Preference;
 import androidx.preference.Preference.OnPreferenceChangeListener;
 import androidx.preference.PreferenceFragment;
 import androidx.preference.SwitchPreferenceCompat;
-
-import vendor.xiaomi.hardware.displayfeature.V1_0.IDisplayFeature;
 
 import org.lineageos.settings.R;
 import org.lineageos.settings.utils.FileUtils;
@@ -34,7 +30,7 @@ public class DisplaySettingsFragment extends PreferenceFragment implements
         OnPreferenceChangeListener {
 
     private SwitchPreferenceCompat mHBMPreference;
-    private IDisplayFeature mDisplayFeature;
+    private SwitchPreferenceCompat mDcDimmingPreference;
     private static final String HBM_ENABLE_KEY = "hbm_mode";
     private static final String HBM_NODE = "/sys/class/drm/card0-DSI-1/disp_param";
 
@@ -50,6 +46,9 @@ public class DisplaySettingsFragment extends PreferenceFragment implements
             mHBMPreference.setSummary(R.string.hbm_enable_summary_not_supported);
             mHBMPreference.setEnabled(false);
         }
+        mDcDimmingPreference = (SwitchPreferenceCompat) findPreference(DcDimmingUtils.DC_ENABLE_KEY);
+        mDcDimmingPreference.setChecked(DcDimmingUtils.isEnabled(getContext()));
+        mDcDimmingPreference.setOnPreferenceChangeListener(this);
     }
 
     @Override
@@ -57,6 +56,8 @@ public class DisplaySettingsFragment extends PreferenceFragment implements
         final boolean cur_value = (Boolean) newValue;
         if (HBM_ENABLE_KEY.equals(preference.getKey())) {
             FileUtils.writeLine(HBM_NODE, cur_value ? "0x20000" : "0xE0000");
+        } else if (DcDimmingUtils.DC_ENABLE_KEY.equals(preference.getKey())) {
+            DcDimmingUtils.apply(cur_value);
         }
         return true;
     }

@@ -21,4 +21,9 @@
         android:defaultValue="false"
         android:title="@string/hbm_mode_title"
         android:summary="@string/hbm_mode_summary" />
+    <SwitchPreferenceCompat
+        android:key="dc_dimming_mode"
+        android:defaultValue="false"
+        android:title="@string/dc_dimming_title"
+        android:summary="@string/dc_dimming_summary" />
 </PreferenceScreen>
