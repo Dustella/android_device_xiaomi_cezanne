@@ -924,7 +924,7 @@ vendor/etc/vintf/manifest/android.hardware.gpu@1.0-service.xml:vendor/etc/vintf/
 vendor/etc/meow.cfg
 vendor/etc/qt.cfg
 vendor/lib/egl/egl.cfg
-vendor/lib/egl/libGLES_mali.so
+vendor/lib/egl/libGLES_mali.so;SYMLINK=vendor/lib/hw/vulkan.mt6885.so
 vendor/lib/egl/libGLES_meow.so
 vendor/lib/egl/libMEOW_qt.so
 vendor/lib/egl/libMEOW_trace.so
@@ -946,7 +946,7 @@ vendor/lib/librgbwlightsensor.so
 vendor/lib/libscltm.so
 vendor/lib/vendor.mediatek.hardware.gpu@1.0.so
 vendor/lib/vendor.xiaomi.hardware.displayfeature@1.0.so:vendor/lib/vendor.xiaomi.hardware.displayfeature@1.0.cezanne.so;FIX_SONAME
-vendor/lib64/egl/libGLES_mali.so
+vendor/lib64/egl/libGLES_mali.so;SYMLINK=vendor/lib64/hw/vulkan.mt6885.so
 vendor/lib64/egl/libGLES_meow.so
 vendor/lib64/egl/libMEOW_qt.so
 vendor/lib64/egl/libMEOW_trace.so
