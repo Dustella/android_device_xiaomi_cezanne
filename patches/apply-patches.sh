@@ -17,6 +17,7 @@ declare -A projects=(
     [build_soong]=build/soong
     [frameworks_av]=frameworks/av
     [frameworks_base]=frameworks/base
+    [frameworks_native]=frameworks/native
     [hardware_interfaces]=hardware/interfaces
     [hardware_lineage_compat]=hardware/lineage/compat
     [hardware_mediatek]=hardware/mediatek

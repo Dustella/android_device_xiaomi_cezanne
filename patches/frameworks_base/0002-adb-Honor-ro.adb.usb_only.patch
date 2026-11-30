@@ -1,18 +1,20 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dustella <fdnoaivj@outlook.com>
-Date: Sat, 28 Nov 2026 12:27:15 +0800
+Date: Mon, 30 Nov 2026 22:40:41 +0800
 Subject: [PATCH] adb: Honor ro.adb.usb_only
 
 Pairs with the adbd change of the same name. When ro.adb.usb_only is
 set on an unlocked (orange) boot outside trade-in mode, adbd serves USB
 only. Keep wireless debugging, pairing and the Wi-Fi lifecycle
 callbacks disabled in that case so the framework does not advertise or
-re-enable a transport adbd will not open.
+re-enable a transport adbd will not open. The boot state is read from
+the kernel's bootconfig or command line, because root modules commonly
+rewrite ro.boot.verifiedbootstate to green.
 ---
- .../android/server/TradeInModeService.java    |  8 +++-
- .../server/adb/AdbDebuggingManager.java       |  6 ++-
- .../com/android/server/adb/AdbService.java    | 39 ++++++++++++++++---
- 3 files changed, 44 insertions(+), 9 deletions(-)
+ .../android/server/TradeInModeService.java    |  8 ++-
+ .../server/adb/AdbDebuggingManager.java       |  6 +-
+ .../com/android/server/adb/AdbService.java    | 70 +++++++++++++++++--
+ 3 files changed, 75 insertions(+), 9 deletions(-)
 
 diff --git a/services/core/java/com/android/server/TradeInModeService.java b/services/core/java/com/android/server/TradeInModeService.java
 index c8738ef2aeaed362aa5db0957cb6dc00ae4d7448..967a3a718f7457600e6bc8bd11e290f820874119 100644
@@ -58,10 +60,10 @@ index af8523dd855865c6995a6fb2123a10b26d09a080..03e425713e0d1685e8790e1ad7274537
              } else {
                  mAdbdServicesManager = new AdbdServicesManagerNoop();
 diff --git a/services/core/java/com/android/server/adb/AdbService.java b/services/core/java/com/android/server/adb/AdbService.java
-index 2f819bfaf5e7da332160c870900a12be3993a6e7..c1c9c61bc8807e7e2877ccc4ed2ea00a90c05ff3 100644
+index 2f819bfaf5e7da332160c870900a12be3993a6e7..f0159a5e51ce672e36f1de15f6242c680ec6075f 100644
 --- a/services/core/java/com/android/server/adb/AdbService.java
 +++ b/services/core/java/com/android/server/adb/AdbService.java
-@@ -52,6 +52,7 @@ import com.android.internal.util.dump.DualDumpOutputStream;
+@@ -52,11 +52,15 @@ import com.android.internal.util.dump.DualDumpOutputStream;
  import com.android.server.FgThread;
  import com.android.server.LocalServices;
  import com.android.server.SystemService;
@@ -69,7 +71,15 @@ index 2f819bfaf5e7da332160c870900a12be3993a6e7..c1c9c61bc8807e7e2877ccc4ed2ea00a
  import com.android.server.testharness.TestHarnessModeService;
  
  import java.io.File;
-@@ -154,7 +155,7 @@ public class AdbService extends IAdbManager.Stub {
+ import java.io.FileDescriptor;
++import java.io.IOException;
+ import java.io.PrintWriter;
++import java.nio.file.Files;
++import java.nio.file.Paths;
+ import java.util.Collections;
+ import java.util.Map;
+ 
+@@ -154,7 +158,7 @@ public class AdbService extends IAdbManager.Stub {
              mContentResolver.registerContentObserver(
                      Settings.Global.getUriFor(Settings.Global.ADB_WIFI_ENABLED), false, mObserver);
  
@@ -78,7 +88,7 @@ index 2f819bfaf5e7da332160c870900a12be3993a6e7..c1c9c61bc8807e7e2877ccc4ed2ea00a
                  mContentResolver.registerContentObserver(
                          Settings.Global.getUriFor(Settings.Global.DEVICE_NAME), false, mObserver);
              }
-@@ -194,7 +195,11 @@ public class AdbService extends IAdbManager.Stub {
+@@ -194,7 +198,11 @@ public class AdbService extends IAdbManager.Stub {
                          (Settings.Global.getInt(
                                          mContentResolver, Settings.Global.ADB_WIFI_ENABLED, 0)
                                  > 0);
@@ -91,21 +101,49 @@ index 2f819bfaf5e7da332160c870900a12be3993a6e7..c1c9c61bc8807e7e2877ccc4ed2ea00a
              } else if (mAdbDeviceName.equals(uri)) {
                  mDebuggingManager.onDeviceNameChanged();
              }
-@@ -215,6 +220,13 @@ public class AdbService extends IAdbManager.Stub {
+@@ -215,6 +223,41 @@ public class AdbService extends IAdbManager.Stub {
       */
      private static final String WIFI_PERSISTENT_CONFIG_PROPERTY = "persist.adb.tls_server.enable";
  
 +    // Match the eligibility check in adbd_main() for normal Android boots.
 +    static boolean isUsbOnly() {
 +        return SystemProperties.getBoolean("ro.adb.usb_only", false)
-+                && "orange".equals(SystemProperties.get("ro.boot.verifiedbootstate"))
++                && BootState.ORANGE
 +                && !TradeInModeService.isTradeInModeActive();
++    }
++
++    // Root modules may rewrite ro.boot.verifiedbootstate to hide an unlocked bootloader.
++    // The kernel command line and bootconfig keep the value the bootloader passed.
++    private static final class BootState {
++        static final boolean ORANGE = read();
++
++        private static boolean read() {
++            try {
++                for (String line : Files.readAllLines(Paths.get("/proc/bootconfig"))) {
++                    if (line.startsWith("androidboot.verifiedbootstate")) {
++                        return line.contains("\"orange\"");
++                    }
++                }
++            } catch (IOException e) {
++                // Kernels before 5.10 pass boot parameters on the command line only.
++            }
++            try {
++                for (String arg : Files.readString(Paths.get("/proc/cmdline")).trim().split(" ")) {
++                    if (arg.startsWith("androidboot.verifiedbootstate=")) {
++                        return arg.equals("androidboot.verifiedbootstate=orange");
++                    }
++                }
++            } catch (IOException e) {
++                Slog.w(TAG, "Cannot read the kernel command line", e);
++            }
++            return "orange".equals(SystemProperties.get("ro.boot.verifiedbootstate"));
++        }
 +    }
 +
      private final Context mContext;
      private final ContentResolver mContentResolver;
      private final ArrayMap<IBinder, IAdbTransport> mTransports = new ArrayMap<>();
-@@ -253,7 +265,15 @@ public class AdbService extends IAdbManager.Stub {
+@@ -253,7 +296,15 @@ public class AdbService extends IAdbManager.Stub {
                  mIsAdbUsbEnabled
                          || SystemProperties.getBoolean(
                                  TestHarnessModeService.TEST_HARNESS_MODE_PROPERTY, false);
@@ -122,7 +160,7 @@ index 2f819bfaf5e7da332160c870900a12be3993a6e7..c1c9c61bc8807e7e2877ccc4ed2ea00a
  
          // make sure the ADB_ENABLED setting value matches the current state
          try {
-@@ -303,6 +323,7 @@ public class AdbService extends IAdbManager.Stub {
+@@ -303,6 +354,7 @@ public class AdbService extends IAdbManager.Stub {
      public boolean isAdbWifiSupported() {
          mContext.enforceCallingPermission(
                  android.Manifest.permission.MANAGE_DEBUGGING, "AdbService");
@@ -130,7 +168,7 @@ index 2f819bfaf5e7da332160c870900a12be3993a6e7..c1c9c61bc8807e7e2877ccc4ed2ea00a
          return mContext.getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI)
                  || mContext.getPackageManager().hasSystemFeature(PackageManager.FEATURE_ETHERNET);
      }
-@@ -325,7 +346,9 @@ public class AdbService extends IAdbManager.Stub {
+@@ -325,7 +377,9 @@ public class AdbService extends IAdbManager.Stub {
          mContext.enforceCallingOrSelfPermission(android.Manifest.permission.MANAGE_DEBUGGING, null);
          Preconditions.checkStringNotEmpty(bssid);
          Preconditions.checkStringNotEmpty(ssid);
@@ -141,7 +179,7 @@ index 2f819bfaf5e7da332160c870900a12be3993a6e7..c1c9c61bc8807e7e2877ccc4ed2ea00a
      }
  
      @Override
-@@ -359,7 +382,9 @@ public class AdbService extends IAdbManager.Stub {
+@@ -359,7 +413,9 @@ public class AdbService extends IAdbManager.Stub {
      @Override
      public void enablePairingByPairingCode() {
          mContext.enforceCallingOrSelfPermission(android.Manifest.permission.MANAGE_DEBUGGING, null);
@@ -152,7 +190,7 @@ index 2f819bfaf5e7da332160c870900a12be3993a6e7..c1c9c61bc8807e7e2877ccc4ed2ea00a
      }
  
      @Override
-@@ -367,7 +392,9 @@ public class AdbService extends IAdbManager.Stub {
+@@ -367,7 +423,9 @@ public class AdbService extends IAdbManager.Stub {
          mContext.enforceCallingOrSelfPermission(android.Manifest.permission.MANAGE_DEBUGGING, null);
          Preconditions.checkStringNotEmpty(serviceName);
          Preconditions.checkStringNotEmpty(password);

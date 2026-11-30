@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dustella <fdnoaivj@outlook.com>
-Date: Sat, 28 Nov 2026 12:27:15 +0800
+Date: Mon, 30 Nov 2026 22:40:41 +0800
 Subject: [PATCH] zygote: Skip capabilities unknown to the kernel
 
 PR_CAPBSET_READ returns EINVAL for capabilities newer than the running

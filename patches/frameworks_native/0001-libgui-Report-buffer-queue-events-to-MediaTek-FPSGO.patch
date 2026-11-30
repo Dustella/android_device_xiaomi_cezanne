@@ -1,0 +1,154 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dustella <fdnoaivj@outlook.com>
+Date: Mon, 30 Nov 2026 22:40:41 +0800
+Subject: [PATCH] libgui: Report buffer queue events to MediaTek FPSGO
+
+MediaTek kernels boost render threads through FPSGO, which learns each
+producer's frames from connect, buffer queue, dequeue and queue
+notifications on /proc/perfmgr/perf_ioctl. MediaTek's libgui sends
+them; AOSP's does not, so FPSGO never tracks an app and render threads
+mostly run on the little cores. On cezanne, scrolling X with its
+RenderThread on the little cores about 70% of the time gave 22-36%
+janky frames; pinning the UI and render threads to the big cores
+roughly doubled the frames rendered. With these notifications FPSGO
+tracks the render thread at its 120 fps target and the same scroll test
+showed about 5% janky frames. Devices without the node, or processes
+the SELinux policy denies, skip the notifications after the first
+failure.
+---
+ libs/gui/Surface.cpp | 76 ++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 76 insertions(+)
+
+diff --git a/libs/gui/Surface.cpp b/libs/gui/Surface.cpp
+index 48fc5be55eec4b1d40e5ca43b9bc70e834cfdaa2..3c0b2723ddf915bb97576f3f934efadf831024ba 100644
+--- a/libs/gui/Surface.cpp
++++ b/libs/gui/Surface.cpp
+@@ -27,7 +27,12 @@
+ #include <mutex>
+ #include <thread>
+ 
++#include <fcntl.h>
+ #include <inttypes.h>
++#include <sys/ioctl.h>
++#include <unistd.h>
++
++#include <atomic>
+ 
+ #ifndef NO_BINDER
+ #include <android/gui/DisplayStatInfo.h>
+@@ -104,6 +109,54 @@ bool isInterceptorRegistrationOp(int op) {
+             op == NATIVE_WINDOW_SET_QUERY_INTERCEPTOR;
+ }
+ 
++// MediaTek FPSGO frame notifications. MediaTek's own libgui reports buffer
++// connect, dequeue and queue events through /proc/perfmgr/perf_ioctl; FPSGO
++// uses them to find each render thread and keep it on fast cores at the
++// frequency its frame rate needs. Without them FPSGO never engages. Devices
++// without the node, or processes the policy denies, skip the notifications.
++struct FpsgoPackage {
++    uint32_t tid;
++    uint32_t start; // connected API for connect events
++    uint64_t bufId;
++    uint64_t frameId;
++    int32_t queueSf;
++    uint64_t identifier;
++};
++static_assert(sizeof(FpsgoPackage) == 40, "must match the kernel's _FPSGO_PACKAGE");
++
++constexpr unsigned long kFpsgoQueue = _IOW('g', 1, FpsgoPackage);
++constexpr unsigned long kFpsgoDequeue = _IOW('g', 3, FpsgoPackage);
++constexpr unsigned long kFpsgoConnect = _IOW('g', 15, FpsgoPackage);
++constexpr unsigned long kFpsgoBqid = _IOW('g', 16, FpsgoPackage);
++
++std::atomic<bool> gFpsgoUnavailable{false};
++
++void fpsgoNotify(unsigned long cmd, FpsgoPackage package) {
++    static const int fd = open("/proc/perfmgr/perf_ioctl", O_RDONLY | O_CLOEXEC);
++    if (fd < 0 || gFpsgoUnavailable.load(std::memory_order_relaxed)) return;
++    package.tid = static_cast<uint32_t>(gettid());
++    if (ioctl(fd, cmd, &package) < 0 && (errno == EACCES || errno == ENOTTY)) {
++        gFpsgoUnavailable.store(true, std::memory_order_relaxed);
++    }
++}
++
++uint64_t fpsgoId(const void* surface) {
++    return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(surface));
++}
++
++// Reports the start of a dequeue or queue on construction and its end on destruction.
++class FpsgoBufferScope {
++public:
++    FpsgoBufferScope(unsigned long cmd, const void* surface) : mCmd(cmd), mId(fpsgoId(surface)) {
++        fpsgoNotify(mCmd, {.start = 1, .identifier = mId});
++    }
++    ~FpsgoBufferScope() { fpsgoNotify(mCmd, {.start = 0, .identifier = mId}); }
++
++private:
++    const unsigned long mCmd;
++    const uint64_t mId;
++};
++
+ } // namespace
+ 
+ Surface::ProducerDeathListenerProxy::ProducerDeathListenerProxy(
+@@ -750,6 +803,7 @@ void Surface::getDequeueBufferInputLocked(
+ }
+ 
+ int Surface::dequeueBuffer(sp<GraphicBuffer>* buffer, int* fenceFd) {
++    FpsgoBufferScope fpsgo(kFpsgoDequeue, this);
+     {
+         std::scoped_lock _dl(mDebugMutex);
+         ATRACE_FORMAT("dequeueBuffer - %s", mDebugName.c_str());
+@@ -1330,6 +1384,7 @@ void Surface::getQueueBufferInputLocked(const sp<GraphicBuffer>& buffer, const s
+ status_t Surface::queueBufferImpl(const sp<GraphicBuffer>& buffer, const sp<Fence>& fence,
+                                   const SurfaceQueueBufferInput* maybeSurfaceInput,
+                                   SurfaceQueueBufferOutput* surfaceOutput) {
++    FpsgoBufferScope fpsgo(kFpsgoQueue, this);
+     if (buffer == nullptr) {
+         return BAD_VALUE;
+     }
+@@ -2374,13 +2429,24 @@ int Surface::connect(int api, const sp<SurfaceListener>& listener, bool reportBu
+ #endif // !defined(NO_BINDER)
+ 
+         status_t idErr = NO_ERROR;
++        uint64_t bufferQueueId;
+         {
+             std::scoped_lock _dl(mDebugMutex);
+             mDebugName = mGraphicBufferProducer->getConsumerName();
+             mGraphicBufferProducer->getUniqueId(&mId);
++            bufferQueueId = mId;
+         }
+         SURF_LOGE_IF(idErr != NO_ERROR, "Unable to get ID from IGBP: %d", idErr);
+         mIsConnected = true;
++
++        // FPSGO resolves the connected API through the buffer queue pair, so report it first.
++        int queuesToComposer = 0;
++        mGraphicBufferProducer->query(NATIVE_WINDOW_QUEUES_TO_WINDOW_COMPOSER, &queuesToComposer);
++        fpsgoNotify(kFpsgoBqid,
++                    {.start = 1, .bufId = bufferQueueId, .queueSf = queuesToComposer,
++                     .identifier = fpsgoId(this)});
++        fpsgoNotify(kFpsgoConnect,
++                    {.start = static_cast<uint32_t>(api), .identifier = fpsgoId(this)});
+     }
+     if (!err && api == NATIVE_WINDOW_API_CPU) {
+         mConnectedToCpu = true;
+@@ -2405,6 +2471,16 @@ int Surface::disconnect(int api, IGraphicBufferProducer::DisconnectMode mode) {
+         return err;
+     }
+ 
++    {
++        uint64_t bufferQueueId;
++        {
++            std::scoped_lock _dl(mDebugMutex);
++            bufferQueueId = mId;
++        }
++        fpsgoNotify(kFpsgoConnect, {.start = 0, .identifier = fpsgoId(this)});
++        fpsgoNotify(kFpsgoBqid, {.start = 0, .bufId = bufferQueueId, .identifier = fpsgoId(this)});
++    }
++
+     // In this case the surface is either already disconnected or the process is dead.
+     SURF_LOGE_IF(err != NO_ERROR,
+                  "Surface failed to disconnect. Cleaning up internals anyway. Error %d (%s).", err,
+-- 
+2.43.0
+
