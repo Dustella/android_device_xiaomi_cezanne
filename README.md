@@ -18,7 +18,12 @@ Working:
 - Camera through Lineage Camera (Aperture) and other Camera2 apps:
   1080p 60 fps video on the main camera, slow motion through the standard
   high speed API at 120 and 240 fps (720p/1080p) on the main camera.
-- Hardware video decoding and encoding (MediaTek OMX codecs).
+- Hardware video decoding and encoding (MediaTek OMX codecs), including H.264
+  High profile.
+- OpenGL ES 3.2 and Vulkan 1.1 (Unity games such as Arknights: Endfield run).
+- Notification LED (breathing) and the pop-up camera lights.
+- DC dimming (Settings > Display > Custom Display Settings, or the Quick
+  Settings tile), also at 120 Hz.
 - SOTER and IFAA services for WeChat/Alipay fingerprint payment are installed
   and the TEE reports ready. Enrolling a payment fingerprint is untested.
 
@@ -32,20 +37,21 @@ Known issues:
   stuck in uninterruptible sleep in `tracing_open_generic_tr` /
   `ring_buffer_reset_cpu`. Avoid kernel tracing until this is fixed.
 - Builds are userdebug and signed with the AOSP test keys.
+- After flashing an update, apps run without their ahead-of-time compiled code
+  until background dexopt catches up (screen off and charging), and heavy apps
+  stutter meanwhile. To compile from the existing profiles right away:
+  `adb shell pm compile -m speed-profile -a`.
 
 ## ADB
 
 USB debugging is on by default in userdebug builds
-(`persist.sys.usb.config=adb` in `lineage_cezanne.mk`). The phone still asks
-you to authorize each computer.
-
-The port also sets `ro.adb.usb_only=1`. On a boot that reports
-`ro.boot.verifiedbootstate=orange` (unlocked), adbd then serves USB without
-authorization and opens no TCP, Wi-Fi or mDNS transport; the framework hides
-wireless debugging. The cezanne bootloader reports `green` even when
-unlocked, so on the phones tested so far this mode stays off and normal
-authorized ADB applies. Remove both properties from `lineage_cezanne.mk` if
-you do not want ADB on by default.
+(`persist.sys.usb.config=adb` in `lineage_cezanne.mk`), and on an unlocked
+bootloader it needs no authorization: `ro.adb.usb_only=1` makes adbd serve USB
+without authorization and open no TCP, Wi-Fi or mDNS transport, and the
+framework hides wireless debugging. adbd takes the unlocked state from
+`androidboot.verifiedbootstate=orange` on the kernel command line, so root
+modules that rewrite `ro.boot.verifiedbootstate` do not turn it off. Remove
+both properties from `lineage_cezanne.mk` if you do not want this.
 
 ## Repository layout
 

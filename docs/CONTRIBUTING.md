@@ -36,8 +36,18 @@
 - `/data/vendor_de/md`: the stock `init.cccifsd.rc` creates it at
   `post-fs-data`, but it is missing on the running system. The modem works
   without it; when it exists, vendor services create `cacerts/` in it.
-- `ro.adb.usb_only` never activates because the bootloader reports a
-  `green` verified boot state even when unlocked.
+- Bluetooth: users report instability, with no reproduction yet. Capture
+  `adb logcat -b all` and `adb shell dumpsys bluetooth_manager` right after a
+  drop, and say which device and profile (A2DP, HFP, LE) was in use.
+- `mfp-daemon` (stock `init.mfp-daemon.rc`) has no SELinux domain, so init
+  fails to start it every few seconds. What it does on MIUI is not known yet.
+- The pop-up camera lights use a fixed color; MIUI lets the user pick it.
+- APatch cannot patch the standard `boot.img`: KernelPatch 0.13.9 stops with
+  `analyze_kallsym_info error` (it patches the stock MIUI kernel fine). The
+  BPF backport adds a 128 MiB BPF JIT region below the modules area, which
+  moves the kernel image to `0xffffff8010080000` instead of the usual
+  `0xffffff8008080000`, and KernelPatch's `kallsyms_addresses` scan does not
+  find the table there. Use the SukiSU build for root.
 - Payment fingerprint enrollment (SOTER/IFAA) is untested.
 - Builds use the AOSP test keys. Sign releases with your own keys
   (https://wiki.lineageos.org/signing_builds) before distributing them widely.

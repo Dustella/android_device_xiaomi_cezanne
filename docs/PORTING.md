@@ -44,6 +44,54 @@ takes `<little min> <little max> <big min> <big max>` in kHz (`-1` = no limit),
 as the stock MediaTek power HAL does. Check that a hint lands with
 `cat /proc/perfmgr/boost_ctrl/cpu_ctrl/perfserv_freq` while scrolling.
 
+## Render thread placement (FPSGO)
+
+MediaTek's kernel keeps render threads on the big cores through FPSGO, but only
+for producers it knows about: MediaTek's libgui reports connect, buffer queue,
+dequeue and queue events on `/proc/perfmgr/perf_ioctl`. AOSP's libgui does not,
+so on the first builds RenderThreads ran on the little cores (capacity 284 of
+1024) about 70% of the time while scrolling. `patches/frameworks_native/0001`
+sends the same notifications. The BQID event has to precede the connect event,
+because FPSGO resolves the connected API through the buffer queue pair.
+Check with root: `cat /sys/kernel/fpsgo/fstb/fpsgo_status` lists the app's
+render thread with its current and target fps while it draws.
+
+## Graphics
+
+The GPU driver is the stock Mali r26 (`libGLES_mali.so`) behind MediaTek's
+`libGLES_meow` EGL layer (`ro.hardware.egl=meow`, as on stock). The same
+library is the Vulkan driver; `proprietary-files.txt` installs the stock
+`vendor/lib*/hw/vulkan.mt6885.so` symlinks to it. Without them the Vulkan
+loader finds no driver while the device still declares Vulkan 1.1, and Unity
+games fail with "Unable to initialize the Unity Engine Gfx API".
+
+## LEDs
+
+Two AW2015 RGB controllers drive the notification LED (`red`, `green`,
+`blue`, i2c9) and the second pop-up camera light (`*-right`, i2c7). Breathing
+uses the driver's `led_time`, `currents` and `breath` nodes; there is no
+`blink` node. `sepolicy/vendor/genfs_contexts` labels all of them
+`sysfs_leds` for the lights HAL and XiaomiParts.
+
+## DC dimming
+
+The stock displayfeature HAL implements it: `setFeature(0, 20, on, 255)` sets
+`persist.vendor.dc_backlight.enable`, flags the panel through `disp_param` and,
+for brightness levels up to the panel's `DCBLThreshold`, keeps the DCS
+brightness high and dims the image through panel commands on `mipi_reg`.
+XiaomiParts provides the switch and a Quick Settings tile and does not change
+the refresh rate (stock MIUI forces 60 Hz in its Settings app only). What the
+HAL needs:
+
+- `interfaces/.../IDisplayFeature.hal` must list the methods in the stock
+  order; HIDL numbers transactions by declaration order.
+- `ro.vendor.xiaomi.bl.poll=true`, and the lights HAL writes each backlight
+  level to `brightness_clone`, which the HAL polls.
+- Display state reports (`sendMessage(13, state)`, sent by MIUI's
+  SurfaceFlinger) come from XiaomiParts' `DisplayStateService`.
+- Access to the framework `ISensorManager`; the HAL crashes on display on
+  without it.
+
 ## Telephony and IMS
 
 The radio stack is MediaTek's (`mtkfusionrild`, `IRadio` 1.5, `IMtkRadioEx`).
@@ -127,8 +175,9 @@ command. A completed boot clears the record.
 
 `patches/packages_modules_adb/0001` and `patches/frameworks_base/0002` add
 `ro.adb.usb_only`: on an unlocked (`orange`) boot outside trade-in mode, adbd
-serves USB without authorization and opens no network transport. The cezanne
-bootloader reports `green`, so in practice normal ADB authorization applies.
+serves USB without authorization and opens no network transport. Both read
+`androidboot.verifiedbootstate` from `/proc/bootconfig` or `/proc/cmdline`:
+Play Integrity root modules rewrite `ro.boot.verifiedbootstate` to `green`.
 
 ## Other platform patches
 
