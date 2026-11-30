@@ -274,18 +274,18 @@ public class PopupCameraService extends Service implements Handler.Callback {
                 Integer.parseInt(mPopupCameraPreferences.getLEDColor());
             if(ledColor >= 4)
             {
-                FileUtils.writeLine(Constants.RED_LED_PATH, "1");
-                FileUtils.writeLine(Constants.RED_RIGHT_LED_PATH, "1");
+                startBreath(Constants.RED_LED_PATH);
+                startBreath(Constants.RED_RIGHT_LED_PATH);
             }
             if((ledColor == 2) || (ledColor == 3) || (ledColor >=6))
             {
-                FileUtils.writeLine(Constants.GREEN_LED_PATH, "1");
-                FileUtils.writeLine(Constants.GREEN_RIGHT_LED_PATH, "1");
+                startBreath(Constants.GREEN_LED_PATH);
+                startBreath(Constants.GREEN_RIGHT_LED_PATH);
             }
             if((ledColor & 1) == 1)
             {
-                FileUtils.writeLine(Constants.BLUE_LED_PATH, "1");
-                FileUtils.writeLine(Constants.BLUE_RIGHT_LED_PATH, "1");
+                startBreath(Constants.BLUE_LED_PATH);
+                startBreath(Constants.BLUE_RIGHT_LED_PATH);
             }
 
             mHandler.postDelayed(() -> {
@@ -297,6 +297,13 @@ public class PopupCameraService extends Service implements Handler.Callback {
                 FileUtils.writeLine(Constants.BLUE_RIGHT_LED_PATH, "0");
             }, 2300);
         }
+    }
+
+    private static void startBreath(String breathPath) {
+        String ledDir = breathPath.substring(0, breathPath.lastIndexOf('/') + 1);
+        FileUtils.writeLine(ledDir + "led_time", Constants.POPUP_LED_TIME);
+        FileUtils.writeLine(ledDir + "currents", Constants.POPUP_LED_CURRENT);
+        FileUtils.writeLine(breathPath, "1");
     }
 
     private void showCalibrationResult(int status) {

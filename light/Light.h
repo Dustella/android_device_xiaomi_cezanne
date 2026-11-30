@@ -28,13 +28,10 @@ enum led_type {
     RED,
     GREEN,
     BLUE,
-    WHITE,
 };
 
 class Lights : public BnLights {
 public:
-    Lights();
-
     ndk::ScopedAStatus setLightState(int id, const HwLightState& state) override;
     ndk::ScopedAStatus getLights(std::vector<HwLight>* types) override;
 
@@ -43,14 +40,13 @@ private:
     void handleSpeakerBatteryLocked();
     void handleBacklight(const HwLightState& state);
 
-    bool setLedBreath(led_type led, uint32_t value);
+    bool setLedBreath(led_type led, uint32_t value, int32_t onMs, int32_t offMs);
     bool setLedBrightness(led_type led, uint32_t value);
 
     bool IsLit(uint32_t color);
     uint32_t RgbaToBrightness(uint32_t color);
     bool WriteToFile(const std::string& path, uint32_t content);
 
-    bool mWhiteLed;
     HwLightState mNotification;
     HwLightState mBattery;
 };

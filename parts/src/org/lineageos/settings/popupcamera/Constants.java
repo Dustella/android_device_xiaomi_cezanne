@@ -42,5 +42,10 @@ public class Constants {
     public static final String GREEN_RIGHT_LED_PATH = "/sys/class/leds/green-right/breath";
     public static final String RED_LED_PATH = "/sys/class/leds/red/breath";
     public static final String RED_RIGHT_LED_PATH = "/sys/class/leds/red-right/breath";
+    // AW2015 breath pattern for the pop-up effect ("delay rise hold fall slot off"
+    // time indexes) and LED current; values of the aw2015 nodes in cezanne-mt6889.dtsi.
+    // The lights HAL reprograms both on the left LED for notifications.
+    public static final String POPUP_LED_TIME = "0 6 0 6 0 4";
+    public static final String POPUP_LED_CURRENT = "255";
     public static final String POPUP_SOUND_PATH = "/system/media/audio/ui/";
 }

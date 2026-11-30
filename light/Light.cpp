@@ -20,6 +20,9 @@
 #include <android-base/logging.h>
 #include <fcntl.h>
 
+#include <cstdlib>
+#include <iterator>
+
 using ::android::base::ReadFileToString;
 using ::android::base::WriteStringToFile;
 
@@ -37,8 +40,23 @@ static const std::string led_paths[] {
     [RED] = LED_PATH("red"),
     [GREEN] = LED_PATH("green"),
     [BLUE] = LED_PATH("blue"),
-    [WHITE] = LED_PATH("white"),
 };
+
+// AW2015 pattern time steps in ms; the index is what led_time takes
+// (kernel drivers/leds/leds-aw2015.c, aw2015_ton_toff[]).
+static const int32_t kPatternTimesMs[] = {
+    40, 130, 260, 380, 510, 770, 1040, 1600,
+    2100, 2600, 3100, 4200, 5200, 6200, 7300, 8300,
+};
+
+static uint32_t PatternTimeIndex(int32_t ms) {
+    uint32_t best = 0;
+    for (uint32_t i = 1; i < std::size(kPatternTimesMs); i++) {
+        if (std::abs(kPatternTimesMs[i] - ms) < std::abs(kPatternTimesMs[best] - ms))
+            best = i;
+    }
+    return best;
+}
 
 #define AutoHwLight(light) {.id = (int)light, .type = light, .ordinal = 0}
 
@@ -48,10 +66,6 @@ const static std::vector<HwLight> kAvailableLights = {
     AutoHwLight(LightType::BATTERY),
     AutoHwLight(LightType::NOTIFICATIONS)
 };
-
-Lights::Lights() {
-    mWhiteLed = !access((led_paths[WHITE] + "brightness").c_str(), W_OK);
-}
 
 // AIDL methods
 ndk::ScopedAStatus Lights::setLightState(int id, const HwLightState& state) {
@@ -100,8 +114,6 @@ void Lights::handleBacklight(const HwLightState& state) {
 // device methods
 void Lights::setSpeakerLightLocked(const HwLightState& state) {
     uint32_t alpha, red, green, blue;
-    uint32_t blink;
-    bool rc = true;
 
     // Extract brightness from AARRGGBB
     alpha = (state.color >> 24) & 0xFF;
@@ -116,37 +128,21 @@ void Lights::setSpeakerLightLocked(const HwLightState& state) {
         blue = (blue * alpha) / 0xFF;
     }
 
-    blink = (state.flashOnMs != 0 && state.flashOffMs != 0);
+    bool blink = (state.flashMode == FlashMode::TIMED || state.flashMode == FlashMode::HARDWARE) &&
+                 state.flashOnMs > 0 && state.flashOffMs > 0;
 
-    switch (state.flashMode) {
-        case FlashMode::HARDWARE:
-        case FlashMode::TIMED:
-            if (mWhiteLed) {
-                rc = setLedBreath(WHITE, blink);
-            } else {
-                if (!!red)
-                    rc = setLedBreath(RED, blink);
-                if (!!green)
-                    rc &= setLedBreath(GREEN, blink);
-                if (!!blue)
-                    rc &= setLedBreath(BLUE, blink);
-            }
-            if (rc)
-                break;
-            FALLTHROUGH_INTENDED;
-        case FlashMode::NONE:
-        default:
-            if (mWhiteLed) {
-                rc = setLedBrightness(WHITE, RgbaToBrightness(state.color));
-            } else {
-                rc = setLedBrightness(RED, red);
-                rc &= setLedBrightness(GREEN, green);
-                rc &= setLedBrightness(BLUE, blue);
-            }
-            break;
+    if (blink) {
+        bool rc = setLedBreath(RED, red, state.flashOnMs, state.flashOffMs);
+        rc &= setLedBreath(GREEN, green, state.flashOnMs, state.flashOffMs);
+        rc &= setLedBreath(BLUE, blue, state.flashOnMs, state.flashOffMs);
+        if (rc)
+            return;
+        LOG(ERROR) << "Failed to program LED breathing, falling back to solid color";
     }
 
-    return;
+    setLedBrightness(RED, red);
+    setLedBrightness(GREEN, green);
+    setLedBrightness(BLUE, blue);
 }
 
 void Lights::handleSpeakerBatteryLocked() {
@@ -156,8 +152,21 @@ void Lights::handleSpeakerBatteryLocked() {
         return setSpeakerLightLocked(mNotification);
 }
 
-bool Lights::setLedBreath(led_type led, uint32_t value) {
-    return WriteToFile(led_paths[led] + "blink", value);
+// The AW2015 driver has no "blink" node. A breathing pattern is programmed
+// through led_time ("delay rise hold fall slot off", pattern time indexes),
+// currents (LED current used by the pattern) and breath (1 starts it).
+bool Lights::setLedBreath(led_type led, uint32_t value, int32_t onMs, int32_t offMs) {
+    if (!value)
+        return setLedBrightness(led, 0);
+
+    const std::string ramp = std::to_string(PatternTimeIndex(onMs / 2));
+    const std::string ledTime =
+            "0 " + ramp + " 0 " + ramp + " 0 " + std::to_string(PatternTimeIndex(offMs));
+
+    LOG(INFO) << "Writing to file=" << led_paths[led] << "led_time,  " << ledTime;
+    return WriteStringToFile(ledTime, led_paths[led] + "led_time") &&
+           WriteToFile(led_paths[led] + "currents", value) &&
+           WriteToFile(led_paths[led] + "breath", 1);
 }
 
 bool Lights::setLedBrightness(led_type led, uint32_t value) {

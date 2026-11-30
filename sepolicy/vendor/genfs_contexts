@@ -22,18 +22,10 @@ genfscon sysfs /devices/platform/14116000.dispsys_config/drm/card0/card0-DSI-1/d
 genfscon sysfs /devices/platform/14116000.dispsys_config/drm/card0/card0-DSI-1/disp_param                 u:object_r:vendor_sysfs_graphics:s0
 
 # LEDs
-genfscon sysfs /devices/platform/11cb1000.i2c9/i2c-9/9-0064/leds/blue/imax                                u:object_r:sysfs_leds:s0
-genfscon sysfs /devices/platform/11cb1000.i2c9/i2c-9/9-0064/leds/blue/brightness                          u:object_r:sysfs_leds:s0
-genfscon sysfs /devices/platform/11cb1000.i2c9/i2c-9/9-0064/leds/green/imax                               u:object_r:sysfs_leds:s0
-genfscon sysfs /devices/platform/11cb1000.i2c9/i2c-9/9-0064/leds/green/brightness                         u:object_r:sysfs_leds:s0
-genfscon sysfs /devices/platform/11cb1000.i2c9/i2c-9/9-0064/leds/red/imax                                 u:object_r:sysfs_leds:s0
-genfscon sysfs /devices/platform/11cb1000.i2c9/i2c-9/9-0064/leds/red/brightness                           u:object_r:sysfs_leds:s0
-genfscon sysfs /devices/platform/11d03000.i2c7/i2c-7/7-0064/leds/blue-right/imax                          u:object_r:sysfs_leds:s0
-genfscon sysfs /devices/platform/11d03000.i2c7/i2c-7/7-0064/leds/blue-right/brightness                    u:object_r:sysfs_leds:s0
-genfscon sysfs /devices/platform/11d03000.i2c7/i2c-7/7-0064/leds/green-right/imax                         u:object_r:sysfs_leds:s0
-genfscon sysfs /devices/platform/11d03000.i2c7/i2c-7/7-0064/leds/green-right/brightness                   u:object_r:sysfs_leds:s0
-genfscon sysfs /devices/platform/11d03000.i2c7/i2c-7/7-0064/leds/red-right/imax                           u:object_r:sysfs_leds:s0
-genfscon sysfs /devices/platform/11d03000.i2c7/i2c-7/7-0064/leds/red-right/brightness                     u:object_r:sysfs_leds:s0
+# Label every attribute of both AW2015 chips (brightness, breath, currents,
+# led_time, imax, delay_on/delay_off from the timer trigger, ...).
+genfscon sysfs /devices/platform/11cb1000.i2c9/i2c-9/9-0064/leds                                          u:object_r:sysfs_leds:s0
+genfscon sysfs /devices/platform/11d03000.i2c7/i2c-7/7-0064/leds                                          u:object_r:sysfs_leds:s0
 
 # Performance
 genfscon sysfs /devices/system/cpu/cpufreq/mtk/.cluster_(min|max)_freq                                    u:object_r:sysfs_mtk_cpufreq:s0
