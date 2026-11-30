@@ -30,4 +30,8 @@
 
     <!-- Location on the screen of the center of the physical power button. -->
     <dimen name="physical_power_button_center_screen_location_y">990px</dimen>
+
+    <!-- Microns per pixel of the panel (6.67", 1080x2400). Used to size the
+         UDFPS / lock icon (udfps_icon_size is 6000 um). -->
+    <item name="pixel_pitch" format="float" type="dimen">64.4</item>
 </resources>
